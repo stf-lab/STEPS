@@ -1,0 +1,6 @@
+# Copy this file to .Renviron (in the same folder), put your key in, and restart R.
+# .Renviron is listed in .gitignore, so your key is never committed.
+#
+# Key for the LLM provider set by llm_provider in "0_main script.R"
+# (Groq keys: https://console.groq.com/keys)
+LLM_API_KEY=your-key-here

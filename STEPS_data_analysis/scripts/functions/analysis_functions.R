@@ -1324,121 +1324,203 @@ slope_females_chdmi = risk_ref_data %>%
 # and generate automated narrative descriptions of survey results.
 ################### -------------------------------###################
 
-## NOTE:
-# The models defined here may become deprecated over time.
-# Users should check the Groq documentation for currently supported models:
-# https://console.groq.com/keys
+##########################################################
+## LLM connection settings
+##########################################################
+# The narrative report (script 4) and the comparative report (script 7) send
+# prompts to an LLM that speaks the OpenAI-compatible chat API.
+#
+# The API key is read from the environment variable LLM_API_KEY. Put it in a
+# file called .Renviron in the project folder (next to STEPS.Rproj), e.g.
+#   LLM_API_KEY=your-key-here
+# then restart R. See .Renviron.example. Never write the key into a script.
+# (The older variable name API_KEY is still accepted.)
+#
+# Provider, model and retry settings are set in 0_main script.R; the defaults
+# below apply if a setting is missing there.
+#
+# NOTE: models are deprecated over time. Check your provider's documentation
+# for currently supported models, e.g. for Groq:
+# https://console.groq.com/docs/models
 # https://console.groq.com/docs/rate-limits
 
-# Example models currently available:
-# meta-llama/llama-4-scout-17b-16e-instruct
-# llama-3.3-70B-Versatile (default here due to better table interpretation)
+if (!exists("llm_provider")) llm_provider = "groq"
+if (!exists("llm_base_url")) llm_base_url = ""
+if (!exists("llm_model")) llm_model = ""
+if (!exists("llm_max_retries")) llm_max_retries = 5
+if (!exists("llm_max_wait_seconds")) llm_max_wait_seconds = 120
+if (!exists("llm_timeout_seconds")) llm_timeout_seconds = 300
 
-##########################################################
-## LLM wrapper function to connect to Groq servers and 
-## plug into the LLMs to generate narrative text
-##########################################################
-##Model selection
-# API key
-api_key = Sys.getenv("API_KEY")
-
-if(api_key == "INSERT API KEY HERE"){}else{
-
-resp = GET(
-  "https://api.groq.com/openai/v1/models",
-  add_headers(
-    Authorization = paste("Bearer", api_key)
+# Known providers: base URL and preferred models, in order of suitability
+llm_providers = list(
+  groq = list(
+    base_url = "https://api.groq.com/openai/v1",
+    model_priority = c("openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b")
+  ),
+  openai = list(
+    base_url = "https://api.openai.com/v1",
+    model_priority = c("gpt-4.1", "gpt-4.1-mini", "gpt-4o")
   )
 )
 
-extract_active_models = fromJSON(
-  content(resp, "text", encoding = "UTF-8")
-)$data$id
-
-active_models = extract_active_models[
-  !grepl(
-    "embed|audio|tts|whisper|vision|image|moderation",
-    extract_active_models,
-    ignore.case = TRUE
-  )
-]
-
-# Preferred models, in order of suitability
-model_priority = c(
-  "openai/gpt-oss-120b",
-  "llama-3.3-70b-versatile",
-  "openai/gpt-oss-20b"
-)
-
-# Select the best preferred model currently available
-available_preferred = model_priority[
-  model_priority %in% active_models
-]
-
-#
-if (length(available_preferred) > 0) {
-  selected_model = available_preferred[1]
+llm_provider = tolower(llm_provider)
+if (nzchar(llm_base_url)) {
+  llm_base_url = sub("/+$", "", llm_base_url)
+} else if (llm_provider %in% names(llm_providers)) {
+  llm_base_url = llm_providers[[llm_provider]]$base_url
 } else {
-  # Remove models unsuitable for narrative generation
-  generative_models = active_models[
-    !grepl(
-      "guard|safeguard|whisper|orpheus",
-      active_models,
-      ignore.case = TRUE
-    )
-  ]
-  # Fallback
-  selected_model = generative_models[1]
+  stop("Unknown llm_provider '", llm_provider, "'. Use one of: ",
+       paste(names(llm_providers), collapse = ", "),
+       ", or set llm_base_url to an OpenAI-compatible endpoint.")
 }
 
-#
-llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens = 8194) {
+# API key (from .Renviron / environment only)
+api_key = Sys.getenv("LLM_API_KEY", unset = Sys.getenv("API_KEY"))
+if (api_key %in% c("INSERT API KEY HERE", "your-key-here")) api_key = ""
+llm_key_available = nzchar(api_key)
+
+##Model selection
+selected_model = if (nzchar(llm_model)) llm_model else NA_character_
+
+if (llm_key_available && !nzchar(llm_model)) {
+  # Ask the provider which models are active and pick the best preferred one
+  resp = tryCatch(
+    httr::GET(
+      paste0(llm_base_url, "/models"),
+      httr::add_headers(Authorization = paste("Bearer", api_key)),
+      httr::timeout(60)
+    ),
+    error = function(e) {
+      warning("Could not reach the LLM provider to list models: ", conditionMessage(e))
+      NULL
+    }
+  )
+
+  if (!is.null(resp) && httr::status_code(resp) == 200) {
+    extract_active_models = jsonlite::fromJSON(
+      httr::content(resp, "text", encoding = "UTF-8")
+    )$data$id
+
+    active_models = extract_active_models[
+      !grepl(
+        "embed|audio|tts|whisper|vision|image|moderation",
+        extract_active_models,
+        ignore.case = TRUE
+      )
+    ]
+
+    model_priority = if (llm_provider %in% names(llm_providers)) llm_providers[[llm_provider]]$model_priority else character(0)
+    available_preferred = model_priority[model_priority %in% active_models]
+
+    if (length(available_preferred) > 0) {
+      selected_model = available_preferred[1]
+    } else {
+      # Remove models unsuitable for narrative generation
+      generative_models = active_models[
+        !grepl("guard|safeguard|whisper|orpheus", active_models, ignore.case = TRUE)
+      ]
+      # Fallback
+      selected_model = generative_models[1]
+    }
+  } else if (!is.null(resp)) {
+    warning("Listing models failed (HTTP ", httr::status_code(resp),
+            "). Check LLM_API_KEY, or set llm_model in 0_main script.R.")
+  }
+}
+
+if (llm_key_available && !is.na(selected_model)) {
+  message("LLM: provider '", llm_provider, "', model '", selected_model, "'.")
+}
+
+##########################################################
+## LLM wrapper function to connect to the provider and
+## plug into the LLMs to generate narrative text
+##########################################################
+llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens = 8194,
+                               max_retries = llm_max_retries) {
+
+  if (!llm_key_available) {
+    stop("No LLM API key found. Scripts 4 and 7 need one to draft report text. ",
+         "Add LLM_API_KEY=your-key to the .Renviron file in the project folder ",
+         "(see .Renviron.example), then restart R.", call. = FALSE)
+  }
+  if (is.null(model) || is.na(model) || !nzchar(model)) {
+    stop("No LLM model selected. Set llm_model in 0_main script.R.", call. = FALSE)
+  }
 
   # Ensuring UTF-8 encoding to avoid warning
   prompt_text = enc2utf8(prompt_text)
 
-  # Function to send request
+  # Function to send request (network errors are returned, not thrown)
   make_request = function() {
-    httr::POST(
-      url = "https://api.groq.com/openai/v1/chat/completions",
-      httr::add_headers(
-        Authorization = paste("Bearer", api_key),
-        `Content-Type` = "application/json"
+    tryCatch(
+      httr::POST(
+        url = paste0(llm_base_url, "/chat/completions"),
+        httr::add_headers(
+          Authorization = paste("Bearer", api_key),
+          `Content-Type` = "application/json"
+        ),
+        body = jsonlite::toJSON(list(
+          model = model,
+          messages = list(list(role = "user", content = prompt_text)),
+          max_tokens = max_tokens,
+          temperature = 0.7,
+          top_p = 0.9
+        ), auto_unbox = TRUE),
+        httr::timeout(llm_timeout_seconds)
       ),
-      body = jsonlite::toJSON(list(
-        model = model,
-        messages = list(list(role = "user", content = prompt_text)),
-        max_tokens = max_tokens,
-        temperature = 0.7,
-        top_p = 0.9
-      ), auto_unbox = TRUE)
+      error = function(e) e
     )
   }
 
   attempt = 1
   repeat {
     response = make_request()
-    #
-    if (response$status_code == 200) {
-      result = httr::content(response, as = "parsed", encoding = "UTF-8")
-      return(result$choices[[1]]$message$content)
-    }
 
-    error_msg = httr::content(response, as = "parsed", encoding = "UTF-8")
-
-    # Handling rate limit exceeded dynamically
-    if (!is.null(error_msg$error$code) && error_msg$error$code == "rate_limit_exceeded") {
-      wait_time = 10 # fallback wait in case parsing fails
-      if (grepl("try again in ([0-9.]+)s", error_msg$error$message)) {
-        wait_time = as.numeric(sub(".*try again in ([0-9.]+)s.*", "\\1", error_msg$error$message))
+    if (inherits(response, "error")) {
+      status = NA
+      reason = paste("network error:", conditionMessage(response))
+      wait_time = 5 * 2^(attempt - 1)
+    } else {
+      status = httr::status_code(response)
+      if (status == 200) {
+        result = httr::content(response, as = "parsed", encoding = "UTF-8")
+        return(result$choices[[1]]$message$content)
       }
-      message(sprintf("Rate limit hit. Waiting %.2f seconds before retry (attempt %d)...", wait_time, attempt))
-      Sys.sleep(wait_time)
-      attempt = attempt + 1
-      next
+      error_msg = httr::content(response, as = "parsed", encoding = "UTF-8")
+      error_text = if (is.list(error_msg) && !is.null(error_msg$error$message)) {
+        error_msg$error$message
+      } else {
+        paste(as.character(error_msg), collapse = " ")
+      }
+      is_rate_limit = status == 429 ||
+        (is.list(error_msg) && identical(error_msg$error$code, "rate_limit_exceeded"))
+
+      if (is_rate_limit) {
+        reason = "rate limit hit"
+        wait_time = 10 # fallback wait in case parsing fails
+        if (grepl("try again in ([0-9.]+)s", error_text)) {
+          wait_time = as.numeric(sub(".*try again in ([0-9.]+)s.*", "\\1", error_text))
+        }
+      } else if (status >= 500) {
+        reason = paste0("server error (HTTP ", status, ")")
+        wait_time = 5 * 2^(attempt - 1)
+      } else {
+        # Bad key, bad model, bad request: retrying will not help
+        stop("LLM API call failed (HTTP ", status, "): ", error_text, call. = FALSE)
+      }
     }
 
-    stop("API call failed: ", jsonlite::toJSON(error_msg, auto_unbox = TRUE))
+    if (attempt > max_retries) {
+      stop(sprintf("LLM API call failed after %d retries (%s). Try again later, or raise llm_max_retries in 0_main script.R.",
+                   max_retries, reason), call. = FALSE)
+    }
+
+    wait_time = min(wait_time, llm_max_wait_seconds)
+    message(sprintf("LLM %s. Waiting %.1f seconds before retry %d of %d...",
+                    reason, wait_time, attempt, max_retries))
+    Sys.sleep(wait_time)
+    attempt = attempt + 1
   }
 }
 
@@ -1592,7 +1674,6 @@ rev_compute_pvalue = function(ind_level, indicator, svy_datum, strat_col = NULL)
   }, error = function(e) NA_real_)
 
   round(p, 4)
-}
 }
 
 # -------------------------------

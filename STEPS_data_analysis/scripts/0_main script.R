@@ -38,7 +38,7 @@ if (!dir.exists("outputs/report sections")) {
 
 package.list = c(
   'ggplot2','ggtext','dplyr','tidyr','ggimage','ggpubr','grid','cowplot','officer',
-  'flextable','readxl','writexl','purrr','stringr','openai','httr','jsonlite',
+  'flextable','readxl','writexl','purrr','stringr','httr','jsonlite',
   'openxlsx','tidyverse','survey','haven','polyglotr','magrittr','knitr','docxtractr',
   'future.apply','future','patchwork'
 )
@@ -55,11 +55,27 @@ options(survey.lonely.psu = "adjust") # Handle lone PSUs
 options(survey.adjust.domain.lonely = TRUE) # Adjust for lonely PSUs in domain analyses
 
 ########################################
-# API keys and general settings
+# LLM settings (draft report and comparative report, scripts 4 and 7)
 ########################################
-# Insert your API key below if you wish to generate a draft report or draft 
-# comparison analysis report (4th and 7th scripts). 
-Sys.setenv(API_KEY = "INSERT API KEY HERE")
+# Scripts 4 and 7 need an API key to draft report text with an LLM.
+# Do NOT paste the key into this script. Instead, create a file called
+# .Renviron in the project folder (next to STEPS.Rproj) containing the line
+#   LLM_API_KEY=your-key-here
+# (copy .Renviron.example to get started). .Renviron is ignored by git, so the
+# key stays out of the repository. It is read here:
+for (renviron_file in c("../.Renviron", ".Renviron")) {
+  if (file.exists(renviron_file)) readRenviron(renviron_file)
+}
+rm(renviron_file)
+
+llm_provider = "groq"      # "groq" or "openai"
+llm_base_url = ""          # optional: any OpenAI-compatible endpoint, overrides llm_provider's URL
+llm_model = ""             # leave empty to pick the best available model automatically
+llm_max_retries = 5        # give up after this many retries on rate limits or server errors
+
+########################################
+# General settings
+########################################
 
 # Survey and report settings
 survey_year = 2026
