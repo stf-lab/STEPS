@@ -1,0 +1,36 @@
+name: Smoke test
+
+# Runs the whole STEPS pipeline (scripts 1a to 8) on the small synthetic
+# dataset in STEPS_data_analysis/tests/smoke/fixtures. LLM calls are stubbed,
+# so no API key is needed.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+
+      # R and packages from Ubuntu's own archive: prebuilt, so no compiling.
+      - name: Install R and packages
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            r-base-core r-cran-ggplot2 r-cran-ggtext r-cran-dplyr r-cran-tidyr \
+            r-cran-ggpubr r-cran-cowplot r-cran-officer r-cran-flextable \
+            r-cran-readxl r-cran-writexl r-cran-purrr r-cran-stringr r-cran-httr \
+            r-cran-jsonlite r-cran-openxlsx r-cran-tidyverse r-cran-survey \
+            r-cran-haven r-cran-magrittr r-cran-knitr r-cran-future.apply \
+            r-cran-future r-cran-patchwork
+          Rscript -e 'sessionInfo()'
+
+      - name: Run smoke test
+        run: Rscript STEPS_data_analysis/tests/smoke/run_smoke_test.R

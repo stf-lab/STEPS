@@ -101,3 +101,15 @@ survey, comment out steps 6 to 8; without an API key, comment out 4 and 7.
 Output file names start with `<ISO>-<survey_year>`. Most Word outputs also
 carry a timestamp, so earlier runs are kept; comparative report sections go to
 `outputs/comparative/`.
+
+## Smoke test
+
+`STEPS_data_analysis/tests/smoke/run_smoke_test.R` runs every step on a small
+synthetic dataset, with the LLM calls stubbed out, and checks that each step
+writes its outputs. GitHub Actions runs it on every push. To run it yourself:
+
+```
+Rscript STEPS_data_analysis/tests/smoke/run_smoke_test.R
+```
+
+See `STEPS_data_analysis/tests/smoke/README.md` for options.
