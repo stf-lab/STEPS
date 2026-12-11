@@ -6,14 +6,25 @@ scripts 4 and 7 are replaced by a stub that returns placeholder text, so no
 API key or internet access is needed. GitHub Actions runs it on every push
 (`.github/workflows/smoke-test.yml`); it takes about 6 minutes.
 
-Run it yourself from the repository root:
+Run it from RStudio by opening `run_smoke_test.R` and pressing Source, or
+from the R console:
+
+```
+source("STEPS_data_analysis/tests/smoke/run_smoke_test.R")
+```
+
+or from a terminal at the repository root:
 
 ```
 Rscript STEPS_data_analysis/tests/smoke/run_smoke_test.R
 ```
 
+Either way the pipeline runs in a fresh R process, so it starts from a clean
+session and leaves the variables in your own session alone.
+
 The pipeline runs in a temporary copy of the project, so your `outputs/` and
-`data_input/` folders are not touched. Useful options:
+`data_input/` folders are not touched. Useful options (from the console, set
+them first, e.g. `smoke_test_args = c("--only=3,4", "--keep")`, then source):
 
 - `--only=3,4` runs only those steps (plus 1a and 1b, which every step needs).
 - `--keep` keeps the temporary folder so you can open the outputs; on a
@@ -29,5 +40,6 @@ and age group), with new ids, PSUs and strata and jittered measurements. The
 indicator matrix and XLS form are copied unchanged. Re-run that script only
 if the demo inputs change shape.
 
-The settings in `run_smoke_test.R` mirror `0_main script.R`. If you add a
+`run_smoke_test.R` only starts the run; the steps themselves are in
+`smoke_pipeline.R`, whose settings mirror `0_main script.R`. If you add a
 setting there that the step scripts read, add it to the smoke test too.

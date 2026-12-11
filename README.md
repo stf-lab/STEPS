@@ -106,10 +106,11 @@ carry a timestamp, so earlier runs are kept; comparative report sections go to
 
 `STEPS_data_analysis/tests/smoke/run_smoke_test.R` runs every step on a small
 synthetic dataset, with the LLM calls stubbed out, and checks that each step
-writes its outputs. GitHub Actions runs it on every push. To run it yourself:
+writes its outputs. GitHub Actions runs it on every push. To run it yourself,
+open that file in RStudio and press Source, or in the R console:
 
 ```
-Rscript STEPS_data_analysis/tests/smoke/run_smoke_test.R
+source("STEPS_data_analysis/tests/smoke/run_smoke_test.R")
 ```
 
 See `STEPS_data_analysis/tests/smoke/README.md` for options.
