@@ -147,6 +147,10 @@ load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.fr
             "Copy EXAMPLE to your own survey folder and put the key there.", call. = FALSE)
   }
   s$llm_provider = as.character(value("llm_provider", "groq"))
+  if (length(s$llm_provider) != 1 ||
+      !tolower(trimws(s$llm_provider)) %in% c("groq", "openai", "claude", "anthropic", "gemini", "google")) {
+    problems = c(problems, 'llm_provider: must be "groq", "openai", "claude" or "gemini"')
+  }
   s$llm_base_url = as.character(value("llm_base_url", ""))
   s$llm_model = as.character(value("llm_model", ""))
   s$llm_max_retries = suppressWarnings(as.numeric(value("llm_max_retries", 5)))

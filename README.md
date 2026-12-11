@@ -87,20 +87,45 @@ folders, back them up yourself (for example to OneDrive).
    | `data_file`, `xls_form_file`, `input_matrix_file`, `comparison_data_file` | Other input file names, if yours are not named `<ISO>_*.xlsx` |
    | `llm_api_key` | Your LLM API key (optional; see step 6). Never in EXAMPLE. |
    | `use_llm` | `TRUE` to draft report text with an LLM (needs an API key); `FALSE` writes placeholder text, so everything runs without a key. EXAMPLE has `FALSE`. |
-   | `llm_provider`, `llm_base_url`, `llm_model`, `llm_max_retries` | LLM settings for steps 4 and 7 (Groq by default, or OpenAI or any OpenAI-compatible endpoint) |
+   | `llm_provider`, `llm_model` | Which LLM drafts the text in steps 4 and 7: `"groq"` (default), `"openai"`, `"claude"` or `"gemini"`, and which model (`""` = the provider's default; see step 6) |
+   | `llm_base_url`, `llm_max_retries` | Optional: another address with the same API (e.g. an OpenAI-compatible server with `llm_provider = "openai"`), and how often to retry after rate limits or server errors |
 
    If a setting is missing or wrong, the main script stops at the start and
    lists what to fix.
 
 6. Only for the LLM-drafted narrative in steps 4 and 7 (`use_llm = TRUE`):
-   give the scripts your API key (Groq keys: <https://console.groq.com/keys>)
-   in one of two ways:
+   choose the provider and model in your survey's `survey_config.R`. One
+   example per provider (pick one pair):
+
+   ```r
+   llm_provider = "groq";   llm_model = "openai/gpt-oss-120b"
+   llm_provider = "openai"; llm_model = "gpt-6.2-sol"
+   llm_provider = "claude"; llm_model = "claude-opus-5-5"
+   llm_provider = "gemini"; llm_model = "gemini-4-hydrogen"
+   ```
+
+   The models above are each provider's default, used when `llm_model = ""`
+   (current in December 2026). The script prints the provider and model it
+   uses. Providers retire models over time; if a call fails because the
+   model is not found, pick a current one from
+   [Groq](https://console.groq.com/docs/models),
+   [OpenAI](https://developers.openai.com/api/docs/models),
+   [Claude](https://platform.claude.com/docs/en/about-claude/models/overview) or
+   [Gemini](https://ai.google.dev/gemini-api/docs/models).
+
+   Then give the scripts an API key for that provider
+   ([Groq](https://console.groq.com/keys),
+   [OpenAI](https://platform.openai.com/api-keys),
+   [Claude](https://platform.claude.com/settings/keys),
+   [Gemini](https://aistudio.google.com/apikey)) in one of two ways:
    - in your survey's `survey_config.R`, as `llm_api_key = "..."`. Your own
      survey folders are ignored by git, so the key is not uploaded. Never put
      a key in `surveys/EXAMPLE/survey_config.R`, which git does upload.
    - or once for all surveys: copy `.Renviron.example` to `.Renviron` next to
-     `STEPS.Rproj` and put the key in it as `LLM_API_KEY=...`. `.Renviron` is
-     ignored by git too.
+     `STEPS.Rproj` and put your keys in it, one per provider:
+     `GROQ_API_KEY=...`, `OPENAI_API_KEY=...`, `ANTHROPIC_API_KEY=...`,
+     `GEMINI_API_KEY=...` (or a single `LLM_API_KEY=...`). `.Renviron` is
+     ignored by git too, and switching `llm_provider` then picks the right key.
 
    A key in `survey_config.R` wins over `.Renviron`. Never paste the key into
    the scripts.

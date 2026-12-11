@@ -1327,24 +1327,39 @@ slope_females_chdmi = risk_ref_data %>%
 ##########################################################
 ## LLM connection settings
 ##########################################################
-# The narrative report (script 4) and the comparative report (script 7) send
-# prompts to an LLM that speaks the OpenAI-compatible chat API.
+# The narrative report (script 4) and the comparative report (script 7) can
+# draft text with an LLM. Choose the provider and model per survey in
+# survey_config.R with llm_provider and llm_model:
 #
-# The API key is taken from llm_api_key in the survey's survey_config.R if it
-# is set there (survey folders are not uploaded by git). Otherwise it is read
-# from the environment variable LLM_API_KEY: put it in a file called .Renviron
-# in the project folder (next to STEPS.Rproj), e.g.
-#   LLM_API_KEY=your-key-here
-# then restart R. See .Renviron.example. Never write the key into a script
-# that git uploads. (The older variable name API_KEY is still accepted.)
+#   llm_provider   model used when llm_model = ""   key variable in .Renviron
+#   "groq"         openai/gpt-oss-120b              GROQ_API_KEY
+#   "openai"       gpt-6.2-sol                      OPENAI_API_KEY
+#   "claude"       claude-opus-5-5                  ANTHROPIC_API_KEY
+#   "gemini"       gemini-4-hydrogen                GEMINI_API_KEY
 #
-# Provider, model and retry settings are set in the survey's survey_config.R; the defaults
-# below apply if a setting is missing there.
+# ("anthropic" also works for "claude", and "google" for "gemini".)
+# These defaults were current in December 2026. Providers retire models over
+# time: if a call fails because the model is not found, set llm_model in
+# survey_config.R to a current model from the provider's list:
+#   Groq:   https://console.groq.com/docs/models
+#   OpenAI: https://developers.openai.com/api/docs/models
+#   Claude: https://platform.claude.com/docs/en/about-claude/models/overview
+#   Gemini: https://ai.google.dev/gemini-api/docs/models
 #
-# NOTE: models are deprecated over time. Check your provider's documentation
-# for currently supported models, e.g. for Groq:
-# https://console.groq.com/docs/models
-# https://console.groq.com/docs/rate-limits
+# API key: the first one found of
+#   1. llm_api_key in the survey's survey_config.R (survey folders are not
+#      uploaded by git),
+#   2. the provider's own variable in the table above, in the .Renviron file
+#      in the project folder (next to STEPS.Rproj), e.g. GEMINI_API_KEY=...,
+#   3. LLM_API_KEY in .Renviron (the older name API_KEY is still accepted).
+# See .Renviron.example. Never write the key into a script that git uploads.
+#
+# llm_base_url (optional) sends the requests to another address that speaks
+# the same API as the provider, e.g. a company proxy, or any OpenAI-compatible
+# server with llm_provider = "openai".
+#
+# Provider, model and retry settings are set in the survey's survey_config.R;
+# the defaults below apply if a setting is missing there.
 
 if (!exists("llm_provider")) llm_provider = "groq"
 if (!exists("llm_base_url")) llm_base_url = ""
@@ -1352,97 +1367,147 @@ if (!exists("llm_model")) llm_model = ""
 if (!exists("llm_max_retries")) llm_max_retries = 5
 if (!exists("llm_max_wait_seconds")) llm_max_wait_seconds = 120
 if (!exists("llm_timeout_seconds")) llm_timeout_seconds = 300
+# Longest answer, in tokens. Generous, because newer models also spend output
+# tokens on reasoning before they answer.
+if (!exists("llm_max_tokens")) llm_max_tokens = 16000
 
-# Known providers: base URL and preferred models, in order of suitability
+# Known providers: address, model used when llm_model is "", key variable
 llm_providers = list(
   groq = list(
     base_url = "https://api.groq.com/openai/v1",
-    model_priority = c("openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b")
+    default_model = "openai/gpt-oss-120b",
+    key_variable = "GROQ_API_KEY"
   ),
   openai = list(
     base_url = "https://api.openai.com/v1",
-    model_priority = c("gpt-4.1", "gpt-4.1-mini", "gpt-4o")
+    default_model = "gpt-6.2-sol",
+    key_variable = "OPENAI_API_KEY"
+  ),
+  claude = list(
+    base_url = "https://api.anthropic.com/v1",
+    default_model = "claude-opus-5-5",
+    key_variable = "ANTHROPIC_API_KEY"
+  ),
+  gemini = list(
+    base_url = "https://generativelanguage.googleapis.com/v1beta",
+    default_model = "gemini-4-hydrogen",
+    key_variable = "GEMINI_API_KEY"
   )
 )
 
-llm_provider = tolower(llm_provider)
-if (nzchar(llm_base_url)) {
-  llm_base_url = sub("/+$", "", llm_base_url)
-} else if (llm_provider %in% names(llm_providers)) {
-  llm_base_url = llm_providers[[llm_provider]]$base_url
-} else {
-  stop("Unknown llm_provider '", llm_provider, "'. Use one of: ",
-       paste(names(llm_providers), collapse = ", "),
-       ", or set llm_base_url to an OpenAI-compatible endpoint.")
+llm_provider = tolower(trimws(llm_provider))
+if (llm_provider == "anthropic") llm_provider = "claude"
+if (llm_provider == "google") llm_provider = "gemini"
+if (!llm_provider %in% names(llm_providers)) {
+  stop("Unknown llm_provider '", llm_provider, "' in survey_config.R. Use one of: ",
+       paste0('"', names(llm_providers), '"', collapse = ", "),
+       ". For another OpenAI-compatible server use \"openai\" and set llm_base_url.",
+       call. = FALSE)
 }
+llm_base_url = if (nzchar(llm_base_url)) sub("/+$", "", llm_base_url) else llm_providers[[llm_provider]]$base_url
 
-# API key (from .Renviron / environment only)
-api_key = Sys.getenv("LLM_API_KEY", unset = Sys.getenv("API_KEY"))
-if (exists("llm_api_key") && nzchar(llm_api_key)) api_key = llm_api_key
-if (api_key %in% c("INSERT API KEY HERE", "your-key-here")) api_key = ""
+# API key: survey_config.R, then the provider's own variable, then LLM_API_KEY
+api_key = ""
+for (key_candidate in c(if (exists("llm_api_key")) llm_api_key else "",
+                        Sys.getenv(llm_providers[[llm_provider]]$key_variable),
+                        Sys.getenv("LLM_API_KEY", unset = Sys.getenv("API_KEY")))) {
+  key_candidate = trimws(key_candidate)
+  if (nzchar(key_candidate) && !key_candidate %in% c("INSERT API KEY HERE", "your-key-here")) {
+    api_key = key_candidate
+    break
+  }
+}
+rm(key_candidate)
 # use_llm = FALSE in survey_config.R: no LLM calls, placeholder text instead
 if (!exists("use_llm")) use_llm = TRUE
 if (!isTRUE(use_llm)) api_key = ""
 llm_key_available = nzchar(api_key)
 
-##Model selection
-selected_model = if (nzchar(llm_model)) llm_model else NA_character_
+## Model: the one set in survey_config.R, or the provider's default
+selected_model = if (nzchar(llm_model)) llm_model else llm_providers[[llm_provider]]$default_model
 
-if (llm_key_available && !nzchar(llm_model)) {
-  # Ask the provider which models are active and pick the best preferred one
-  resp = tryCatch(
-    httr::GET(
-      paste0(llm_base_url, "/models"),
-      httr::add_headers(Authorization = paste("Bearer", api_key)),
-      httr::timeout(60)
-    ),
-    error = function(e) {
-      warning("Could not reach the LLM provider to list models: ", conditionMessage(e))
-      NULL
-    }
-  )
-
-  if (!is.null(resp) && httr::status_code(resp) == 200) {
-    extract_active_models = jsonlite::fromJSON(
-      httr::content(resp, "text", encoding = "UTF-8")
-    )$data$id
-
-    active_models = extract_active_models[
-      !grepl(
-        "embed|audio|tts|whisper|vision|image|moderation",
-        extract_active_models,
-        ignore.case = TRUE
-      )
-    ]
-
-    model_priority = if (llm_provider %in% names(llm_providers)) llm_providers[[llm_provider]]$model_priority else character(0)
-    available_preferred = model_priority[model_priority %in% active_models]
-
-    if (length(available_preferred) > 0) {
-      selected_model = available_preferred[1]
-    } else {
-      # Remove models unsuitable for narrative generation
-      generative_models = active_models[
-        !grepl("guard|safeguard|whisper|orpheus", active_models, ignore.case = TRUE)
-      ]
-      # Fallback
-      selected_model = generative_models[1]
-    }
-  } else if (!is.null(resp)) {
-    warning("Listing models failed (HTTP ", httr::status_code(resp),
-            "). Check LLM_API_KEY, or set llm_model in survey_config.R.")
-  }
+if (llm_key_available) {
+  message("LLM: provider '", llm_provider, "', model '", selected_model, "'",
+          if (nzchar(llm_model)) "." else " (default; set llm_model in survey_config.R to choose another).")
 }
 
-if (llm_key_available && !is.na(selected_model)) {
-  message("LLM: provider '", llm_provider, "', model '", selected_model, "'.")
+##########################################################
+## Requests and answers for each provider's API
+##########################################################
+# Builds the request (address, headers, body) for one prompt
+llm_build_request = function(prompt_text, model, max_tokens,
+                             provider = llm_provider, base_url = llm_base_url, key = api_key) {
+  user_message = list(list(role = "user", content = prompt_text))
+
+  if (provider == "claude") {
+    # Anthropic Messages API. Current Claude models choose their own sampling
+    # settings, so temperature/top_p are not sent.
+    body = list(model = model, max_tokens = max_tokens, messages = user_message)
+    headers = c(`x-api-key` = key, `anthropic-version` = "2026-10-21")
+    # Newest models: if a safety check declines, the API retries on a
+    # suitable model by itself
+    if (grepl("^claude-(opus-5|opus-5-5|sonnet-5-5|fable-5-[12])$", model)) {
+      body$fallbacks = "default"
+      headers = c(headers, `anthropic-beta` = "server-side-fallback-2026-07-01")
+    }
+    return(list(url = paste0(base_url, "/messages"), headers = headers, body = body))
+  }
+
+  if (provider == "gemini") {
+    # Gemini generateContent API
+    body = list(
+      contents = list(list(role = "user", parts = list(list(text = prompt_text)))),
+      generationConfig = list(maxOutputTokens = max_tokens)
+    )
+    return(list(url = paste0(base_url, "/models/", model, ":generateContent"),
+                headers = c(`x-goog-api-key` = key), body = body))
+  }
+
+  # OpenAI-style Chat Completions API (Groq, OpenAI, compatible servers)
+  body = list(model = model, messages = user_message)
+  if (provider == "openai") {
+    # Current OpenAI models reject max_tokens and custom temperature/top_p
+    body$max_completion_tokens = max_tokens
+  } else {
+    body$max_tokens = max_tokens
+    body$temperature = 0.7
+    body$top_p = 0.9
+  }
+  list(url = paste0(base_url, "/chat/completions"),
+       headers = c(Authorization = paste("Bearer", key)), body = body)
+}
+
+# Takes the text out of a successful (HTTP 200) answer. Stops if the answer
+# has no text, e.g. because the provider's safety check declined the prompt.
+llm_extract_text = function(result, provider = llm_provider) {
+  if (provider == "claude") {
+    if (identical(result$stop_reason, "refusal")) {
+      stop("Claude declined to answer this prompt (stop_reason 'refusal').", call. = FALSE)
+    }
+    texts = unlist(lapply(result$content, function(block) if (identical(block$type, "text")) block$text))
+  } else if (provider == "gemini") {
+    candidate = if (length(result$candidates) > 0) result$candidates[[1]] else NULL
+    parts = candidate$content$parts
+    # Leave out the model's reasoning ("thought") parts
+    texts = unlist(lapply(parts, function(part) if (!isTRUE(part$thought)) part$text))
+    if (length(texts) == 0) {
+      why = c(result$promptFeedback$blockReason, candidate$finishReason)
+      stop("Gemini returned no text", if (length(why)) paste0(" (", paste(why, collapse = ", "), ")"),
+           ".", call. = FALSE)
+    }
+  } else {
+    texts = result$choices[[1]]$message$content
+  }
+  text = paste(texts, collapse = "")
+  if (!nzchar(text)) stop("The LLM returned an empty answer.", call. = FALSE)
+  text
 }
 
 ##########################################################
 ## LLM wrapper function to connect to the provider and
 ## plug into the LLMs to generate narrative text
 ##########################################################
-llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens = 8194,
+llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens = llm_max_tokens,
                                max_retries = llm_max_retries) {
 
   if (!isTRUE(use_llm)) {
@@ -1451,8 +1516,9 @@ llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens =
   }
 
   if (!llm_key_available) {
-    stop("No LLM API key found. Scripts 4 and 7 need one to draft report text. ",
-         "Set llm_api_key in the survey's survey_config.R, or add LLM_API_KEY=your-key ",
+    stop("No LLM API key found for llm_provider '", llm_provider, "'. Scripts 4 and 7 need one to ",
+         "draft report text. Set llm_api_key in the survey's survey_config.R, or add ",
+         llm_providers[[llm_provider]]$key_variable, "=your-key (or LLM_API_KEY=your-key) ",
          "to the .Renviron file in the project folder (see .Renviron.example) and restart R. ",
          "Or set use_llm = FALSE in survey_config.R to write placeholder text instead.", call. = FALSE)
   }
@@ -1461,24 +1527,15 @@ llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens =
   }
 
   # Ensuring UTF-8 encoding to avoid warning
-  prompt_text = enc2utf8(prompt_text)
+  request = llm_build_request(enc2utf8(prompt_text), model, max_tokens)
 
   # Function to send request (network errors are returned, not thrown)
   make_request = function() {
     tryCatch(
       httr::POST(
-        url = paste0(llm_base_url, "/chat/completions"),
-        httr::add_headers(
-          Authorization = paste("Bearer", api_key),
-          `Content-Type` = "application/json"
-        ),
-        body = jsonlite::toJSON(list(
-          model = model,
-          messages = list(list(role = "user", content = prompt_text)),
-          max_tokens = max_tokens,
-          temperature = 0.7,
-          top_p = 0.9
-        ), auto_unbox = TRUE),
+        url = request$url,
+        httr::add_headers(.headers = c(request$headers, `Content-Type` = "application/json")),
+        body = jsonlite::toJSON(request$body, auto_unbox = TRUE),
         httr::timeout(llm_timeout_seconds)
       ),
       error = function(e) e
@@ -1497,9 +1554,10 @@ llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens =
       status = httr::status_code(response)
       if (status == 200) {
         result = httr::content(response, as = "parsed", encoding = "UTF-8")
-        return(result$choices[[1]]$message$content)
+        return(llm_extract_text(result))
       }
-      error_msg = httr::content(response, as = "parsed", encoding = "UTF-8")
+      error_msg = tryCatch(httr::content(response, as = "parsed", encoding = "UTF-8"),
+                           error = function(e) httr::content(response, as = "text", encoding = "UTF-8"))
       error_text = if (is.list(error_msg) && !is.null(error_msg$error$message)) {
         error_msg$error$message
       } else {
@@ -1511,7 +1569,10 @@ llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens =
       if (is_rate_limit) {
         reason = "rate limit hit"
         wait_time = 10 # fallback wait in case parsing fails
-        if (grepl("try again in ([0-9.]+)s", error_text)) {
+        retry_after = suppressWarnings(as.numeric(httr::headers(response)[["retry-after"]]))
+        if (length(retry_after) == 1 && !is.na(retry_after)) {
+          wait_time = retry_after
+        } else if (grepl("try again in ([0-9.]+)s", error_text)) {
           wait_time = as.numeric(sub(".*try again in ([0-9.]+)s.*", "\\1", error_text))
         }
       } else if (status >= 500) {
@@ -1519,7 +1580,12 @@ llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens =
         wait_time = 5 * 2^(attempt - 1)
       } else {
         # Bad key, bad model, bad request: retrying will not help
-        stop("LLM API call failed (HTTP ", status, "): ", error_text, call. = FALSE)
+        hint = if (status == 404 || grepl("model", error_text, ignore.case = TRUE)) {
+          paste0(" Check llm_model ('", model, "') in survey_config.R against the provider's current models.")
+        } else if (status %in% c(401, 403)) {
+          paste0(" Check the API key, and that it is a key for llm_provider '", llm_provider, "'.")
+        } else ""
+        stop("LLM API call failed (HTTP ", status, "): ", error_text, hint, call. = FALSE)
       }
     }
 

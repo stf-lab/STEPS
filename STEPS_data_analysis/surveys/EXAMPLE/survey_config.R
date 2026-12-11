@@ -52,12 +52,26 @@ comparison_data_file = ""     # data_input/<ISO>_data_for_comparison.xlsx (scrip
 # whole pipeline runs without an API key (EXAMPLE and the smoke test do this).
 # Set it to TRUE for a real survey.
 use_llm = FALSE
-# API key: your own survey folders are not uploaded by git, so you can put
-# the key in llm_api_key there. EXAMPLE IS uploaded by git: never put a real
-# key in this file. If llm_api_key is "", the key is read from LLM_API_KEY in
-# the .Renviron file (see .Renviron.example).
+# Provider and model. llm_provider is one of "groq", "openai", "claude" or
+# "gemini". llm_model = "" uses the provider's default model (shown in the
+# first column below, current in December 2026); or name a model yourself.
+#   llm_provider = "groq";   llm_model = "openai/gpt-oss-120b"
+#   llm_provider = "openai"; llm_model = "gpt-6.2-sol"
+#   llm_provider = "claude"; llm_model = "claude-opus-5-5"
+#   llm_provider = "gemini"; llm_model = "gemini-4-hydrogen"
+# Providers retire models over time. Current model names:
+#   Groq:   https://console.groq.com/docs/models
+#   OpenAI: https://developers.openai.com/api/docs/models
+#   Claude: https://platform.claude.com/docs/en/about-claude/models/overview
+#   Gemini: https://ai.google.dev/gemini-api/docs/models
+llm_provider = "groq"
+llm_model = ""
+# API key for that provider: your own survey folders are not uploaded by
+# git, so you can put the key in llm_api_key there. EXAMPLE IS uploaded by
+# git: never put a real key in this file. If llm_api_key is "", the key is
+# read from the .Renviron file: the provider's own variable (GROQ_API_KEY,
+# OPENAI_API_KEY, ANTHROPIC_API_KEY or GEMINI_API_KEY), else LLM_API_KEY
+# (see .Renviron.example).
 llm_api_key = ""
-llm_provider = "groq"         # "groq" or "openai"
-llm_base_url = ""             # optional: any OpenAI-compatible endpoint
-llm_model = ""                # leave "" to pick the best available model
-llm_max_retries = 5
+llm_base_url = ""             # optional: another address with the same API (e.g. an OpenAI-compatible server, with llm_provider = "openai")
+llm_max_retries = 5           # retries after rate limits or server errors
