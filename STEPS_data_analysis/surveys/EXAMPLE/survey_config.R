@@ -2,7 +2,7 @@
 # SURVEY SETTINGS
 # =====================================================================
 # One file like this per survey. To start a new survey:
-#   1. Copy the whole EXAMPLE folder and rename the copy, e.g. Moldova-2026
+#   1. Copy the whole EXAMPLE folder and rename the copy, e.g. Country-2026
 #   2. Put the survey's input files in its data_input folder
 #   3. Edit the settings below (in RStudio)
 #   4. Run scripts/0_main script.R and pick the survey from the list
@@ -40,9 +40,12 @@ row_stratifier_titles = c("Age group (years)")
 vars_exempt_77_88 = c()       # variables where 77/88 are real values, not missing codes
 
 # ---- Input and output folders ---------------------------------------
-# "" uses the folders inside this survey folder (data_input and outputs).
-# Or give any other folder, e.g. on OneDrive. Use forward slashes:
-#   input_dir = "C:/Users/me/OneDrive/STEPS/Moldova-2026/data"
+# By default ("") the files are in this survey's own folder:
+#   inputs:  surveys/<survey folder>/data_input
+#   outputs: surveys/<survey folder>/outputs
+# To use another folder, give its full path with forward slashes, e.g.
+#   input_dir = "D:/STEPS-data/Country-2026/data"
+#   output_dir = "D:/STEPS-data/Country-2026/outputs"
 # A path that does not start with a drive letter or / is taken as inside
 # this survey folder. The output folder is created if it does not exist.
 #

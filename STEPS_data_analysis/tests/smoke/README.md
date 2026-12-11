@@ -24,8 +24,8 @@ variables are left alone. Outputs go to `surveys/EXAMPLE/outputs/`, which git
 ignores.
 
 To check one of your own surveys the same way (one that keeps the default
-`output_dir`), add `--survey=Moldova-2026`
-(from the console: `smoke_test_args = "--survey=Moldova-2026"`, then source).
+`output_dir`), add `--survey=Country-2026`
+(from the console: `smoke_test_args = "--survey=Country-2026"`, then source).
 
 ## The EXAMPLE data
 
