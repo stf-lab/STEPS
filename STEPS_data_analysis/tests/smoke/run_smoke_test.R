@@ -21,12 +21,13 @@
 #                    needs, and 6 before 7 or 8), for quicker debugging
 #   --keep           keep the temporary working folder and print its path;
 #                    on a failure, also save the workspace there for debugging
-#   --data-dir=PATH  folder holding the four ISO_*.xlsx inputs
+#   --data-dir=PATH  folder holding the four ISO_*.xlsx inputs, e.g.
+#                    STEPS_data_analysis/surveys/EXAMPLE/data_input
 #                    (default: tests/smoke/fixtures, the synthetic data)
 #
 # The pipeline (smoke_pipeline.R) always runs in a fresh R process, in a
 # temporary copy of the project: your R session, its variables, and the
-# repository's outputs/ and data_input/ folders are left untouched.
+# repository's surveys/ folders are left untouched.
 
 local({
   # Find this file: Rscript passes --file=, source() keeps it as 'ofile'

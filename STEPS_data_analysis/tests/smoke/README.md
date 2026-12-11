@@ -22,24 +22,25 @@ Rscript STEPS_data_analysis/tests/smoke/run_smoke_test.R
 Either way the pipeline runs in a fresh R process, so it starts from a clean
 session and leaves the variables in your own session alone.
 
-The pipeline runs in a temporary copy of the project, so your `outputs/` and
-`data_input/` folders are not touched. Useful options (from the console, set
+The pipeline runs in a temporary copy of the project, so your `surveys/`
+folders are not touched. Useful options (from the console, set
 them first, e.g. `smoke_test_args = c("--only=3,4", "--keep")`, then source):
 
 - `--only=3,4` runs only those steps (plus 1a and 1b, which every step needs).
 - `--keep` keeps the temporary folder so you can open the outputs; on a
   failure it also saves the workspace there for debugging.
-- `--data-dir=STEPS_data_analysis/data_input` runs on your own inputs
-  instead of the synthetic ones.
+- `--data-dir=STEPS_data_analysis/surveys/EXAMPLE/data_input` runs on other
+  inputs (four files named `ISO_*.xlsx`) instead of the synthetic ones.
 
 ## The synthetic data
 
 `fixtures/` holds the four input files, made by `make_synthetic_data.R` from
-the demo inputs in `data_input/`: 600 rows drawn at random (balanced by sex
+the demo inputs in `surveys/EXAMPLE/data_input/`: 600 rows drawn at random (balanced by sex
 and age group), with new ids, PSUs and strata and jittered measurements. The
 indicator matrix and XLS form are copied unchanged. Re-run that script only
 if the demo inputs change shape.
 
 `run_smoke_test.R` only starts the run; the steps themselves are in
-`smoke_pipeline.R`, whose settings mirror `0_main script.R`. If you add a
-setting there that the step scripts read, add it to the smoke test too.
+`smoke_pipeline.R`. Its survey settings are in `survey_config.yml` here, read
+by the same loader as `0_main script.R` (`scripts/functions/survey_config.R`).
+If you add a setting to the survey config, add it here too.

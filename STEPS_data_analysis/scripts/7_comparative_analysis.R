@@ -46,7 +46,7 @@ comp_indicator_results = comp_indicator_results %>%
 # generated factsheets.
 unlink(
   list.files(
-    paste0(getwd(),'/outputs/comparative'),
+    paste0(output_dir,'/comparative'),
     full.names = TRUE,
     recursive = TRUE
   ),
@@ -498,8 +498,8 @@ for(i in unique(comp_indicator_results$section_title))
     )
     
     chart_path = paste0(
-      getwd(),
-      "/outputs/comparative/temp_plots/charts_group_",
+      output_dir,
+      "/comparative/temp_plots/charts_group_",
       m,
       ".png"
     )
@@ -525,7 +525,7 @@ for(i in unique(comp_indicator_results$section_title))
   
   unlink(
     list.files(
-      paste0(getwd(),'/outputs/comparative/temp_plots/'),
+      paste0(output_dir,'/comparative/temp_plots/'),
       full.names = TRUE,
       recursive = TRUE
     ),
@@ -540,8 +540,8 @@ for(i in unique(comp_indicator_results$section_title))
   print(
     sec_doc,
     target = paste0(
-      getwd(),
-      '/outputs/comparative/',
+      output_dir,
+      '/comparative/',
       translated_section_header,
       '.docx'
     )

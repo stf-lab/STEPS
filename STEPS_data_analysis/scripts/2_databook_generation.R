@@ -930,7 +930,7 @@ for (i in unique(indicator_matrix$section))
     } else{}
     # ---------------- Write Individual Indicator Document ----------------
     section_position <- match(i, unique(indicator_matrix$section))
-    print(doc, target =paste0('temp/Part',section_position,'_Indicator',ind_no,'.docx'))
+    print(doc, target =paste0(temp_dir, '/Part',section_position,'_Indicator',ind_no,'.docx'))
     ind_no = ind_no+1
   }
   
@@ -943,11 +943,11 @@ for (i in unique(indicator_matrix$section))
   # Append all individual indicator documents
   p=NULL
   for(p in 1:length(names(output_table))){
-    path = paste0(getwd(),'/temp/Part',section_position,'_Indicator',p,'.docx')
+    path = paste0(temp_dir, '/Part',section_position,'_Indicator',p,'.docx')
     docx = body_add_docx(docx, path, pos = "after")
   }
   # Export consolidated section document
-  print(docx, target =paste0('temp/Part',section_position,'.docx'))
+  print(docx, target =paste0(temp_dir, '/Part',section_position,'.docx'))
 }
 
 
@@ -978,7 +978,7 @@ for(i in 1:(length(unique(indicator_matrix$section)))) {
   # Define the file path for the current section document
   # Each section was previously saved as: temp/Part{i}.docx
   # ----------------------------------------------------------------------
-  path <- paste0(getwd(), '/temp/Part', i, '.docx')
+  path <- paste0(temp_dir, '/Part', i, '.docx')
   # ----------------------------------------------------------------------
   # Insert the content of the section document into the main databook
   # `body_add_docx()` appends the external Word document at the current
@@ -1008,7 +1008,7 @@ for(i in 1:(length(unique(indicator_matrix$section)))) {
 # - Timestamp to ensure unique filenames and version tracking.
 
 print(databook, 
-      target = paste0('outputs/', 
+      target = paste0(output_dir, '/', 
                       country_ISO, '-', 
                       survey_year, '_Databook_', 
                       format(Sys.time(), "%d-%b-%y_%H-%M-%S"), 

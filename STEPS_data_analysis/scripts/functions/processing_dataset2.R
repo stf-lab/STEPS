@@ -3,7 +3,7 @@
 ############################################################
 
 # Read the country-specific dataset used for comparison
-raw_dataset2 = read.xlsx(paste0('data_input/',country_ISO,'_data_for_comparison.xlsx'))
+raw_dataset2 = read.xlsx(input_comparison_file)
 # Convert all column names to lowercase to ensure consistency
 colnames(raw_dataset2) = tolower(colnames(raw_dataset2))
 #
@@ -94,7 +94,7 @@ if(length(none_exist_var)>0){
 ############################################################
 
 # Read survey sheet from XLSForm used to build the questionnaire
-xml_file = read_excel(paste0('data_input/',country_ISO,'_xls_form.xlsx'),'survey') %>% 
+xml_file = read_excel(input_xls_form_file,'survey') %>% 
   dplyr::filter(!(is.na(constraint) & is.na(relevant)))
 
 # Standardize column names
@@ -256,7 +256,7 @@ for(i in paste0('restric_',unique_NA_numbers,'_vars'))
 ############################################################
 
 indicator_matrix_v2 = read_excel(
-  paste0('data_input/',country_ISO,'_input_matrix.xlsx'),
+  input_matrix_file,
   'indicators'
 ) %>%
   dplyr::filter(include_in_analysis=='Yes')
@@ -297,7 +297,7 @@ indicator_matrix_v2 = indicator_matrix_v2 %>%
 # primary variables.
 #dervar_matrix = read_excel('data input/matrix.xlsx',sheet = 'derivedvars')
 dervar_matrix_v2 = read_excel(
-  paste0('data_input/',country_ISO,'_input_matrix.xlsx'),
+  input_matrix_file,
   sheet = 'derivedvars'
 )
 

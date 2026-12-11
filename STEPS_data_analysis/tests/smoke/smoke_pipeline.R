@@ -5,8 +5,8 @@
 # Do not run this file directly: run_smoke_test.R starts it in a fresh R
 # process. See run_smoke_test.R for the options.
 #
-# The settings below mirror "0_main script.R". If you add a setting there
-# that the step scripts read, add it here too.
+# The survey settings come from tests/smoke/survey_config.yml, read by the
+# same loader as "0_main script.R" (scripts/functions/survey_config.R).
 
 ########################################
 # Locate the project
@@ -42,16 +42,17 @@ if (!isTRUE(l10n_info()$`UTF-8`)) {
 # Under the system temp folder (not tempdir(), which R deletes on exit)
 workdir = file.path(dirname(tempdir()), "steps_smoke")
 unlink(workdir, recursive = TRUE)
-dir.create(file.path(workdir, "data_input"), recursive = TRUE)
+survey_input_dir = file.path(workdir, "surveys", "SMOKE", "data_input")
+dir.create(survey_input_dir, recursive = TRUE)
 invisible(file.copy(file.path(project_dir, c("scripts", "templates")), workdir, recursive = TRUE))
+invisible(file.copy(file.path(smoke_dir, "survey_config.yml"), dirname(survey_input_dir)))
 input_files = c("ISO_data.xlsx", "ISO_data_for_comparison.xlsx",
                 "ISO_input_matrix.xlsx", "ISO_xls_form.xlsx")
 missing_inputs = input_files[!file.exists(file.path(data_dir, input_files))]
 if (length(missing_inputs) > 0) {
   stop("Missing input files in ", data_dir, ": ", paste(missing_inputs, collapse = ", "))
 }
-invisible(file.copy(file.path(data_dir, input_files), file.path(workdir, "data_input")))
-dir.create(file.path(workdir, "outputs", "report sections"), recursive = TRUE)
+invisible(file.copy(file.path(data_dir, input_files), survey_input_dir))
 setwd(workdir)
 
 message("Smoke test: project ", project_dir)
@@ -66,7 +67,7 @@ package.list = c(
   'ggplot2','ggtext','dplyr','tidyr','ggpubr','grid','cowplot','officer',
   'flextable','readxl','writexl','purrr','stringr','httr','jsonlite',
   'openxlsx','tidyverse','survey','haven','magrittr','knitr',
-  'future.apply','future','patchwork'
+  'future.apply','future','patchwork','yaml'
 )
 invisible(lapply(package.list, function(pkg) {
   suppressPackageStartupMessages(library(pkg, character.only = TRUE))
@@ -76,34 +77,15 @@ options(survey.lonely.psu = "adjust")
 options(survey.adjust.domain.lonely = TRUE)
 
 ########################################
-# Settings (mirror 0_main script.R)
+# Settings (from tests/smoke/survey_config.yml, as 0_main script.R does)
 ########################################
 
 # No key: the LLM stub below stands in for the provider
 Sys.setenv(LLM_API_KEY = "", API_KEY = "")
-llm_provider = "groq"
-llm_base_url = ""
-llm_model = ""
+
+source("scripts/functions/survey_config.R", local = TRUE)
+load_survey_config("SMOKE", surveys_dir = "surveys")
 llm_max_retries = 0
-
-survey_year = 2026
-previous_survey_year = 2017
-country = "SYNTHETICA"
-report_signf = 'Yes'
-demog_section_header = 'Demographics'
-language = 'english'
-
-country_ISO = 'ISO'   # input files are named ISO_*.xlsx
-CVD_ISO = 'KEN'       # any country in the CVD risk reference data
-ISO_existence = CVD_ISO %in% unique(read_dta('scripts/functions/risk_ref_data.dta')$ccode)
-stopifnot(ISO_existence)
-
-col_strat_variable = c('sex')
-row_strat_variables = c('agerange')
-row_strat_variable_titles = c("Age group (years)")
-vars_exempt_77_88 = c('')
-
-denom_limit = 100
 
 ########################################
 # LLM stub
@@ -178,11 +160,11 @@ for (step in steps) {
 # Check the outputs
 ########################################
 
-outputs = list.files("outputs", recursive = TRUE)
+outputs = list.files(output_dir, recursive = TRUE)
 message("\n==== Smoke test: outputs ====")
 message(paste0("  ", outputs, collapse = "\n"))
 
-# What each step must write (regular expressions on paths under outputs/)
+# What each step must write (regular expressions on paths under surveys/SMOKE/outputs/)
 expected_outputs = list(
   "1b_data_processing_script.R"                = "^Data processing report\\.docx$",
   "2_databook_generation.R"                    = "^ISO-2026_Databook_.*\\.docx$",
@@ -203,7 +185,7 @@ for (step in intersect(names(expected_outputs), steps)) {
     }
   }
 }
-empty = outputs[file.size(file.path("outputs", outputs)) == 0]
+empty = outputs[file.size(file.path(output_dir, outputs)) == 0]
 if (length(empty) > 0) problems = c(problems, paste("empty output files:", paste(empty, collapse = ", ")))
 llm_steps = c("4_generating_numbers_plus_narrative.R", "7_comparative_analysis.R")
 if (any(llm_steps %in% steps) && llm_calls == 0) problems = c(problems, "the LLM stub was never called (scripts 4 and 7 should call it)")

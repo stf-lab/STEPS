@@ -2,6 +2,18 @@
 rm(list = ls())
 
 ########################################
+# Which survey to analyse
+########################################
+# Each survey has its own folder in STEPS_data_analysis/surveys/ holding
+# survey_config.yml (country, ISO code, years, language, stratifiers ...)
+# and its input files. Outputs are written to that folder too.
+#
+# Leave survey_folder = "" to pick the survey from a list when you run this
+# script, or write the folder name, e.g. survey_folder = "Moldova-2026".
+
+survey_folder = ""
+
+########################################
 # Set working directory
 ########################################
 
@@ -22,16 +34,6 @@ setwd(parent_dir)
 # Clean up temporary variables
 rm(srcdir, parent_dir)
 
-# generate outputs directory if it doesn't exist
-if (!dir.exists("outputs")) {
-  dir.create("outputs")
-}
-
-# Create "outputs/report sections" directory if it doesn't exist
-if (!dir.exists("outputs/report sections")) {
-  dir.create("outputs/report sections", recursive = TRUE)
-}
-
 ########################################
 # Load required packages
 ########################################
@@ -40,7 +42,7 @@ package.list = c(
   'ggplot2','ggtext','dplyr','tidyr','ggimage','ggpubr','grid','cowplot','officer',
   'flextable','readxl','writexl','purrr','stringr','httr','jsonlite',
   'openxlsx','tidyverse','survey','haven','polyglotr','magrittr','knitr','docxtractr',
-  'future.apply','future','patchwork'
+  'future.apply','future','patchwork','yaml'
 )
 
 
@@ -68,58 +70,18 @@ for (renviron_file in c("../.Renviron", ".Renviron")) {
 }
 rm(renviron_file)
 
-llm_provider = "groq"      # "groq" or "openai"
-llm_base_url = ""          # optional: any OpenAI-compatible endpoint, overrides llm_provider's URL
-llm_model = ""             # leave empty to pick the best available model automatically
-llm_max_retries = 5        # give up after this many retries on rate limits or server errors
-
 ########################################
-# General settings
+# Survey settings (from surveys/<survey>/survey_config.yml)
 ########################################
+# All survey-specific settings live in the survey's survey_config.yml:
+# country, country_ISO, CVD_ISO, survey_year, previous_survey_year,
+# language, report_signf, demog_section_header, stratifiers,
+# vars_exempt_77_88, denom_limit, LLM options and input file paths.
+# Edit that file, not this script.
 
-# Survey and report settings
-survey_year = 2026
-previous_survey_year = 2017
-country = "COUNTRY NAME"
-report_signf = 'Yes'
-
-########################################
-# Section header for Demographics
-# Change as appropriate based on language 
-# and translation (should reflect what
-# is presented in the matrix)
-########################################
-demog_section_header = 'Demographics' # Demographics
-
-# Language selection
-language = c('ENGLISH','FRENCH','ARABIC','SPANISH','RUSSIAN','OTHER')[1]  # Default: English
-if (language == 'OTHER') language = 'SPECIFY'
-language = tolower(language)  # Standardize to lowercase
-
-########################################
-# Inputs for cardiovascular disease (CVD) risk computation
-########################################
-
-country_ISO = 'ISO'  # ISO code for the country
-
-# Check if the specified ISO code exists in the reference dataset
-if (country_ISO=="ISO") stop('Please set country_ISO to the 3-letter ISO code of your country.')
-CVD_ISO = country_ISO # in rare cases, CVD_ISO may be set to a similar country's ISO code if there is no CVD risk chart for the country
-ISO_existence = CVD_ISO %in% unique(read_dta('scripts/functions/risk_ref_data.dta')$ccode)
-#
-if (!ISO_existence) stop('The supplied ISO code does not exist in the reference dataset for CVD risk calculation')
-
-########################################
-# Stratification and variable settings
-########################################
-
-col_strat_variable = c('sex')  # Column stratifier
-row_strat_variables = c('agerange')  # Row stratifiers (e.g., age range, nationality)
-row_strat_variable_titles =c("Age group (years)")  # Titles for row stratifiers
-#row_strat_variables = c('agerange','province')  # Row stratifiers (e.g., age range, nationality)
-#row_strat_variable_titles =c("Age group (years)","Province")  # Titles for row stratifiers
-#
-vars_exempt_77_88 = c('')  # Variables exempt from missing code handling
+source("scripts/functions/survey_config.R", local = TRUE)
+if (!nzchar(survey_folder)) survey_folder = choose_survey("surveys")
+load_survey_config(survey_folder, surveys_dir = "surveys")
 
 ########################################
 # Parallel computation setup
@@ -132,12 +94,6 @@ vars_exempt_77_88 = c('')  # Variables exempt from missing code handling
 
 # Ensure write permissions for temp folder (Windows exception)
 #if (.Platform$OS.type != "windows") Sys.chmod("temp", mode = "0777")
-
-########################################
-# Denominator limit
-########################################
-
-denom_limit = 100  # Minimum sample size for estimates
 
 ########################################
 # Analysis Scripts: Usage Instructions

@@ -1,7 +1,7 @@
 # Load indicator matrix from Excel and filter for inclusion
 
 indicator_matrix = read_excel(
-  paste0('data_input/', country_ISO, '_input_matrix.xlsx'),
+  input_matrix_file,
   'indicators'
 ) %>% dplyr::filter(include_in_analysis == 'Yes')
 
@@ -459,7 +459,7 @@ message(
 # -------------------------------------------------------------------------
 #### Reading derived variables matrix ####
 dervar_matrix = read_excel(
-  paste0('data_input/', country_ISO, '_input_matrix.xlsx'),
+  input_matrix_file,
   sheet = 'derivedvars'
 )
 

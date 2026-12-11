@@ -4,13 +4,13 @@
 #
 # Writes the four input files the smoke test needs into tests/smoke/fixtures/.
 # The committed fixtures were made with this script; re-run it only if the
-# demo inputs in data_input/ change shape (new columns, new matrix rows).
+# demo inputs in surveys/EXAMPLE/data_input/ change shape (new columns, new matrix rows).
 #
 # Usage, from the repository root:
 #   Rscript STEPS_data_analysis/tests/smoke/make_synthetic_data.R [--n=600] [--seed=2026]
 #
 # How the data is made synthetic:
-#   - rows are drawn at random from the demo dataset shipped in data_input/,
+#   - rows are drawn at random from the demo dataset shipped in surveys/EXAMPLE/data_input/,
 #     balanced across sex x age group, so skip patterns between questions
 #     stay consistent within a row;
 #   - ids, PSUs and strata are replaced with made-up ones (2 strata x 10 PSUs
@@ -40,7 +40,7 @@ arg_value = function(name, default) {
 n_rows = as.integer(arg_value("n", "600"))
 seed = as.integer(arg_value("seed", "2026"))
 
-source_dir = file.path(project_dir, "data_input")
+source_dir = file.path(project_dir, "surveys", "EXAMPLE", "data_input")
 out_dir = file.path(smoke_dir, "fixtures")
 dir.create(out_dir, showWarnings = FALSE)
 

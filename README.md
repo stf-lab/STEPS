@@ -16,17 +16,29 @@ full user guide is in
 ```
 STEPS.Rproj                     RStudio project file
 STEPS_data_analysis/
-  data_input/                   Survey data and indicator matrix (ISO_* placeholders)
+  surveys/                      One folder per survey (only EXAMPLE is in git)
+    EXAMPLE/
+      survey_config.yml         The survey's settings: country, ISO code, years ...
+      data_input/               The survey's input files (ISO_* demo files)
+      outputs/                  Created on first run: data book, fact sheet ...
   scripts/
-    0_main script.R             Entry point: settings, then runs steps 1 to 8
+    0_main script.R             Entry point: picks a survey, then runs steps 1 to 8
     1a ... 8_*.R                Pipeline steps (see below)
     functions/                  Shared helpers, table formatting, CVD risk reference data
   templates/                    Word and Excel templates used for the outputs
   API comparisons ppt/          Slides comparing LLM API options
 ```
 
-Outputs are written to `STEPS_data_analysis/outputs/` (created on first run),
-and intermediate files to `STEPS_data_analysis/temp/`.
+The scripts hold no survey-specific settings. Each survey's settings, input
+files and outputs live together in its own folder under
+`STEPS_data_analysis/surveys/`: outputs go to `surveys/<survey>/outputs/` and
+intermediate files to `surveys/<survey>/temp/`.
+
+Survey folders are listed in `.gitignore`, so your survey data and results
+are never uploaded to GitHub. The one exception is `surveys/EXAMPLE/`, the
+demo survey, which stays in the repository as a template (its `outputs/` and
+`temp/` are still ignored). Because git does not keep your own survey
+folders, back them up yourself (for example to OneDrive).
 
 ## Setup
 
@@ -40,12 +52,16 @@ and intermediate files to `STEPS_data_analysis/temp/`.
      "officer", "flextable", "readxl", "writexl", "purrr", "stringr", "httr",
      "jsonlite", "openxlsx", "tidyverse", "survey", "haven",
      "polyglotr", "magrittr", "knitr", "docxtractr", "future.apply", "future",
-     "patchwork", "rstudioapi"
+     "patchwork", "yaml", "rstudioapi"
    ))
    ```
 
-3. Put your survey files in `STEPS_data_analysis/data_input/`, replacing
-   `ISO` in each file name with your country's 3-letter ISO code:
+3. Create a folder for your survey: copy `STEPS_data_analysis/surveys/EXAMPLE`
+   and rename the copy, for example `surveys/Moldova-2026`.
+
+4. Put the survey's files in its `data_input/` folder, replacing `ISO` in
+   each file name with the country's 3-letter ISO code (or set other file
+   names under `input_files` in `survey_config.yml`):
 
    | File | Used by | Contents |
    |---|---|---|
@@ -54,22 +70,27 @@ and intermediate files to `STEPS_data_analysis/temp/`.
    | `ISO_input_matrix.xlsx` | 1a onwards | Indicator matrix (`indicators` sheet) |
    | `ISO_data_for_comparison.xlsx` | 6 | Previous survey round, only for comparative outputs |
 
-4. Open `STEPS.Rproj`, then open `STEPS_data_analysis/scripts/0_main script.R`
-   and edit the settings at the top:
+5. Edit the survey's `survey_config.yml` (Notepad or RStudio). Each setting
+   is explained in the file:
 
    | Setting | Meaning |
    |---|---|
-   | `country_ISO` | 3-letter ISO code; must match the input file names. The script stops if left as `"ISO"`. |
-   | `CVD_ISO` | Country used for the CVD risk charts (normally the same as `country_ISO`) |
+   | `country_iso` | 3-letter ISO code; must match the input file names |
+   | `cvd_iso` | Country used for the CVD risk charts; leave `""` to use `country_iso` |
    | `country`, `survey_year`, `previous_survey_year` | Used in titles and the comparative analysis |
-   | `language` | Output language: English, French, Arabic, Spanish, Russian or other |
-   | `demog_section_header` | Name of the demographics section, as written in the matrix |
-   | `col_strat_variable`, `row_strat_variables`, `row_strat_variable_titles` | Table stratifiers (default: sex by age group) |
-   | `report_signf` | Whether to report significance in comparisons |
-   | `denom_limit` | Minimum unweighted denominator for an estimate (default 100) |
-   | `llm_provider`, `llm_base_url`, `llm_model`, `llm_max_retries` | LLM settings for steps 4 and 7 (Groq by default, or OpenAI or any OpenAI-compatible endpoint) |
+   | `language` | Output language: english, french, arabic, spanish, russian or other |
+   | `demographics_section_header` | Name of the demographics section, as written in the matrix |
+   | `column_stratifier`, `row_stratifiers`, `row_stratifier_titles` | Table stratifiers (default: sex by age group) |
+   | `report_significance` | `"Yes"` or `"No"`: whether to report significance in comparisons |
+   | `min_denominator` | Minimum unweighted denominator for an estimate (default 100) |
+   | `vars_exempt_77_88` | Variables where 77 and 88 are real values, not missing codes |
+   | `input_files` | Other input file names, if yours are not named `<ISO>_*.xlsx` |
+   | `llm` (`provider`, `base_url`, `model`, `max_retries`) | LLM settings for steps 4 and 7 (Groq by default, or OpenAI or any OpenAI-compatible endpoint) |
 
-5. Only for the LLM-drafted narrative in steps 4 and 7: copy `.Renviron.example`
+   If a setting is missing or wrong, the main script stops at the start and
+   lists what to fix.
+
+6. Only for the LLM-drafted narrative in steps 4 and 7: copy `.Renviron.example`
    to `.Renviron` next to `STEPS.Rproj` and put your key in it as
    `LLM_API_KEY=...` (Groq keys: <https://console.groq.com/keys>). The main
    script reads it at start-up, and `.Renviron` is ignored by git, so never
@@ -77,9 +98,11 @@ and intermediate files to `STEPS_data_analysis/temp/`.
 
 ## Running the analysis
 
-Run `0_main script.R` from top to bottom (in RStudio, **Source**). It sets the
-working directory to `STEPS_data_analysis/`, creates `outputs/`, loads the
-packages and then sources each step in order:
+Open `STEPS.Rproj`, then open `STEPS_data_analysis/scripts/0_main script.R`
+and run it from top to bottom (in RStudio, **Source**). It asks which survey
+folder to analyse (to skip the question, write the folder name in
+`survey_folder = ""` near the top), reads that survey's `survey_config.yml`,
+loads the packages and then sources each step in order:
 
 | Step | Script | What it does | Needs |
 |---|---|---|---|
@@ -100,7 +123,9 @@ survey, comment out steps 6 to 8; without an API key, comment out 4 and 7.
 
 Output file names start with `<ISO>-<survey_year>`. Most Word outputs also
 carry a timestamp, so earlier runs are kept; comparative report sections go to
-`outputs/comparative/`.
+`surveys/<survey>/outputs/comparative/`. The infographic data
+(`data_fromR.xlsx`) is written to the survey's `outputs/` too, so the files in
+`templates/` are never changed by a run.
 
 ## Smoke test
 

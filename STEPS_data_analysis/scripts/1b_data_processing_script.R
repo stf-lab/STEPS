@@ -7,7 +7,7 @@
 #######################################
 
 ## Files in data input folder
-data = read.xlsx(paste0('data_input/',country_ISO,'_data.xlsx')) # Reads data from an Excel file located at 'data_input/data.xlsx' into a data frame called 'data'.
+data = read.xlsx(input_data_file) # Reads data from the survey's data file (input_data_file, set from survey_config.yml) into a data frame called 'data'.
 colnames(data) = tolower(colnames(data)) # Converts all column names in the 'data' data frame to lowercase to ensure uniformity in column name handling.
 
 ##Checking weight steps in matrix match what is in the dataset
@@ -83,7 +83,7 @@ source('scripts/functions/analysis_functions.R', local = T) # Sources the R scri
 ### Reading XML file for cleaning out of range values together with checking of skip logic
 ########################################
 
-xml_file = read_excel(paste0('data_input/',country_ISO,'_xls_form.xlsx'),'survey') %>% 
+xml_file = read_excel(input_xls_form_file,'survey') %>% 
   dplyr::filter(!(is.na(constraint) & is.na(relevant))) # Reads the 'survey' sheet and filters out rows where both 'constraint' and 'relevant' columns are NA
 
 colnames(xml_file) = tolower(colnames(xml_file))
@@ -116,7 +116,7 @@ reduced_xml = reduced_xml %>%
 ### Enforcing variables to be of type numeric
 ########################################
 
-full_xml_file = read_excel(paste0('data_input/',country_ISO,'_xls_form.xlsx'),'survey') # Reading full xml
+full_xml_file = read_excel(input_xls_form_file,'survey') # Reading full xml
 full_xml_file = full_xml_file[-sort(unique(c(eff_step_rows,type_rows,note_rows,group_rows,one_quin_rows))),] # Remove unwanted rows
 
 select_numeric_vars = full_xml_file %>%
@@ -163,7 +163,7 @@ eval(parse(text = paste0('data$',outofrange_logic$name,'[',outofrange_logic$cons
 ########################################
 
 # Read 'choices' sheet and filter only special codes
-level_xml_file_77_88 = read_excel(paste0('data_input/', country_ISO, '_xls_form.xlsx'), 'choices') %>%
+level_xml_file_77_88 = read_excel(input_xls_form_file, 'choices') %>%
   dplyr::filter(!is.na(`list name`) & name %in% c(77, 88)) %>%
   rename_with(tolower) %>%
   dplyr::select(all_of(c("list name", "name", paste0("label::", language)))) # Keep relevant columns
@@ -172,7 +172,7 @@ level_xml_file_77_88 = read_excel(paste0('data_input/', country_ISO, '_xls_form.
 extracted_variables_77_88 = unique(level_xml_file_77_88$`list name`)
 
 # Read survey xml and standardize names
-original_xml_file = read_excel(paste0('data_input/', country_ISO, '_xls_form.xlsx'), 'survey') %>%
+original_xml_file = read_excel(input_xls_form_file, 'survey') %>%
   dplyr::filter(!is.na(name)) %>%
   mutate(name = tolower(name))
 
@@ -356,7 +356,7 @@ if (!is.null(indicators_with_logexp)) {
 ################################################
 #### Reading XML file for level information ####
 level_xml_file = read_excel(
-  paste0('data_input/', country_ISO, '_xls_form.xlsx'),
+  input_xls_form_file,
   'choices'
 ) %>%
   dplyr::filter(
@@ -372,7 +372,7 @@ level_xml_file = level_xml_file %>% dplyr::select(all_of(c("list name", 'name', 
 #### Mapping variables ####
 extracted_variables = unique(level_xml_file$`list name`)
 original_xml_file = read_excel(
-  paste0('data_input/', country_ISO, '_xls_form.xlsx'),
+  input_xls_form_file,
   'survey'
 ) %>%
   dplyr::filter(!is.na(name)) %>%
@@ -424,7 +424,7 @@ row_strat_variables = adjust_strat_vars(row_strat_variables, matched_variables)
 ######### Reading Language Translations #########
 # Load translations from Excel for a specific language
 other_language = read_excel(
-  paste0('data_input/', country_ISO, '_input_matrix.xlsx'),
+  input_matrix_file,
   sheet = 'translations'
 ) %>% as.data.frame()
 colnames(other_language) = tolower(colnames(other_language))
@@ -511,10 +511,10 @@ fact_sheet_matrix = indicator_matrix %>%
 
 ######### Clearing Temporary Folders #########
 # Remove old temp folder and recreate it
-if (dir.exists('temp')) {
-  unlink('temp', recursive = TRUE, force = TRUE)
+if (dir.exists(temp_dir)) {
+  unlink(temp_dir, recursive = TRUE, force = TRUE)
 }
-dir.create('temp', recursive = TRUE)
+dir.create(temp_dir, recursive = TRUE)
 
 # Clear outputs and report files
 # unlink(paste0(getwd(), '/outputs/*'))
@@ -563,6 +563,6 @@ doc = headers_replace_text_at_bkm(doc,"country",paste0(toupper(country),' ',surv
 doc=doc %>% cursor_bookmark(id  = "table1") %>%
   body_add_flextable(flextable::width(flex_processing_report, width = dim(flex_processing_report)$widths*6.5/(flextable_dim(flex_processing_report)$widths)), pos = "on", align = 'left')
 
-print(doc,target=paste0(getwd(),'/outputs/Data processing report.docx'))
+print(doc,target=file.path(output_dir, 'Data processing report.docx'))
 
 

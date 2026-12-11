@@ -9,8 +9,9 @@
 # Path to the original Excel template containing chart structures
 file = 'templates/template_data_fromR.xlsx'
 
-# Path where the updated Excel file will be saved
-save_file = 'templates/data_fromR.xlsx'
+# Path where the updated Excel file will be saved (the survey's outputs folder,
+# so the tracked template folder is never changed)
+save_file = file.path(output_dir, 'data_fromR.xlsx')
 
 # -----------------------------------------------------------
 # Load the existing Excel workbook and required sheets
@@ -121,13 +122,7 @@ saveWorkbook(wb, save_file, overwrite = TRUE)
 
 file.copy(
   from = "templates/infographic charts.xlsx",
-  to   = paste0('outputs/', country_ISO, '-', survey_year, '-infographic charts.xlsx'),
-  overwrite = TRUE
-)
-
-file.copy(
-  from = "templates/data_fromR.xlsx",
-  to   = "outputs/data_fromR.xlsx",
+  to   = paste0(output_dir, '/', country_ISO, '-', survey_year, '-infographic charts.xlsx'),
   overwrite = TRUE
 )
 

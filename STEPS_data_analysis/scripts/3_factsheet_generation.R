@@ -84,7 +84,7 @@ doc=doc %>% cursor_bookmark(id  = "bmk1") %>%
   body_add_flextable(flextable::width(flex_fact_sheet, width = dim(flex_fact_sheet)$widths*7.25/(flextable_dim(flex_fact_sheet)$widths)), pos = "on", align = 'left')
 
 # Save Word document
-print(doc, target = paste0('outputs/', country_ISO, '-', survey_year, '_Fact_Sheet_', format(Sys.time(), "%d-%b-%y_%H-%M-%S"), '.docx'))
+print(doc, target = paste0(output_dir, '/', country_ISO, '-', survey_year, '_Fact_Sheet_', format(Sys.time(), "%d-%b-%y_%H-%M-%S"), '.docx'))
 
 }else{}
 

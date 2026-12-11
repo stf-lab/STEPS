@@ -133,7 +133,7 @@ if(nrow(comparative_fact_sheet_matrix)>0)
   print(
     doc,
     target = paste0(
-      'outputs/',
+      output_dir, '/',
       country_ISO,'-',
       survey_year,
       '_Comparative_Factsheet_',
@@ -145,7 +145,7 @@ if(nrow(comparative_fact_sheet_matrix)>0)
   print(
     doc_by_sex,
     target = paste0(
-      'outputs/',
+      output_dir, '/',
       country_ISO,'-',
       survey_year,
       '_Sex_Comparative_Factsheet_',

@@ -38,7 +38,7 @@ rev_comp_indicator_results = rev_comp_indicator_results %>%
 # -----------------------------------------------------------
 
 # Path to the folder where section outputs will be saved
-folder_path = file.path(getwd(), "outputs", "report sections")
+folder_path = file.path(output_dir, "report sections")
 
 # List all existing files and subfolders
 contents = list.files(folder_path, full.names = TRUE)
@@ -386,7 +386,7 @@ for(i in unique(reporting_matrix$section_title))
   }
   
   # Save section document
-  print(sec_doc,target=paste0(getwd(),'/outputs/report sections/',sect_no,'_section_file.docx')) 
+  print(sec_doc,target=paste0(output_dir,'/report sections/',sect_no,'_section_file.docx')) 
   
   sect_no=sect_no+1
   
@@ -397,7 +397,7 @@ for(i in unique(reporting_matrix$section_title))
 #####
 ## Combine all section reports into one document
 
-all_section_reports = eval(parse(text = paste0('c(',paste0('"outputs/report sections/',
+all_section_reports = eval(parse(text = paste0('c(',paste0('"', output_dir, '/report sections/',
                                                            1:length(unique(reporting_matrix$section_title)),
                                                            '_section_file.docx"',collapse = ','),')')))
 
@@ -496,4 +496,4 @@ for (item in translated_ref) {
 
 #######
 # Save final combined narrative report
-print(combined_report, target = paste0('outputs/', country_ISO, '-', survey_year, '_Combined_Narrative_Report_', format(Sys.time(), "%d-%b-%y_%H-%M-%S"), '.docx'))
+print(combined_report, target = paste0(output_dir, '/', country_ISO, '-', survey_year, '_Combined_Narrative_Report_', format(Sys.time(), "%d-%b-%y_%H-%M-%S"), '.docx'))
