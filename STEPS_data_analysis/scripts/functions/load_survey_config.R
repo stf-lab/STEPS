@@ -140,18 +140,17 @@ load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.fr
   }
   # The smoke test switches the LLM off without editing the file
   if (nzchar(Sys.getenv("STEPS_USE_LLM"))) s$use_llm = toupper(Sys.getenv("STEPS_USE_LLM")) %in% c("TRUE", "YES", "1")
-  s$llm_api_key = trimws(as.character(value("llm_api_key", "")))
-  if (length(s$llm_api_key) != 1) problems = c(problems, "llm_api_key: must be one piece of text in quotes")
-  if (identical(survey, "EXAMPLE") && nzchar(s$llm_api_key[1])) {
-    warning("surveys/EXAMPLE is uploaded by git: do not keep an API key in its survey_config.R. ",
-            "Copy EXAMPLE to your own survey folder and put the key there.", call. = FALSE)
+  # API keys live only in .Renviron. An older survey_config.R may still set
+  # llm_api_key: it is ignored, so say so.
+  if (any(nzchar(trimws(as.character(value("llm_api_key", "")))))) {
+    warning("llm_api_key in ", survey, "/survey_config.R is no longer used: delete that line and put ",
+            "the key in the .Renviron file in the project folder (see README.md).", call. = FALSE)
   }
   s$llm_provider = as.character(value("llm_provider", "groq"))
   if (length(s$llm_provider) != 1 ||
-      !tolower(trimws(s$llm_provider)) %in% c("groq", "openai", "claude", "anthropic", "gemini", "google")) {
-    problems = c(problems, 'llm_provider: must be "groq", "openai", "claude" or "gemini"')
+      !tolower(trimws(s$llm_provider)) %in% c("groq", "openai", "claude", "anthropic", "gemini", "google", "openrouter")) {
+    problems = c(problems, 'llm_provider: must be "groq", "openai", "claude", "gemini" or "openrouter"')
   }
-  s$llm_base_url = as.character(value("llm_base_url", ""))
   s$llm_model = as.character(value("llm_model", ""))
   s$llm_max_retries = suppressWarnings(as.numeric(value("llm_max_retries", 5)))
   if (is.na(s$llm_max_retries)) problems = c(problems, "llm_max_retries: must be a number")

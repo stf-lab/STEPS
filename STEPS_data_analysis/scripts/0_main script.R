@@ -80,18 +80,34 @@ options(survey.adjust.domain.lonely = TRUE) # Adjust for lonely PSUs in domain a
 ########################################
 # LLM settings (draft report and comparative report, scripts 4 and 7)
 ########################################
-# Scripts 4 and 7 need an API key to draft report text with an LLM (Groq,
-# OpenAI, Claude or Gemini: set llm_provider and llm_model in the survey's
-# survey_config.R). Do NOT paste the key into this script. Either set
-# llm_api_key in your survey's survey_config.R (your survey folders are
-# ignored by git), or create a file called
-# .Renviron in the project folder (next to STEPS.Rproj) containing e.g.
-#   GEMINI_API_KEY=your-key-here
-# (copy .Renviron.example to get started). .Renviron is ignored by git, so the
-# key stays out of the repository. It is read here:
-for (renviron_file in c("../.Renviron", ".Renviron")) {
-  if (file.exists(renviron_file)) readRenviron(renviron_file)
+# Scripts 4 and 7 need an API key to draft report text with an LLM (set
+# llm_provider and llm_model in the survey's survey_config.R). Keys go only
+# in the file .Renviron in the project folder (next to STEPS.Rproj). Git
+# ignores it, so keys never reach the repository. If it is missing, it is
+# created here with an empty line per provider: fill in the key you need,
+# save, and restart R.
+renviron_file = if (file.exists("../STEPS.Rproj")) "../.Renviron" else ".Renviron"
+if (!file.exists(renviron_file)) {
+  writeLines(c(
+    "# API keys for the LLM that drafts report text (scripts 4 and 7).",
+    "# Fill in the key for the llm_provider set in your survey's survey_config.R,",
+    "# save this file, and restart R. Git ignores this file: keep your keys here only.",
+    "# Get keys at:",
+    "#   Groq:       https://console.groq.com/keys",
+    "#   OpenAI:     https://platform.openai.com/api-keys",
+    "#   Claude:     https://platform.claude.com/settings/keys",
+    "#   Gemini:     https://aistudio.google.com/apikey",
+    "#   OpenRouter: https://openrouter.ai/settings/keys",
+    "GROQ_API_KEY=",
+    "OPENAI_API_KEY=",
+    "ANTHROPIC_API_KEY=",
+    "GEMINI_API_KEY=",
+    "OPENROUTER_API_KEY="
+  ), renviron_file)
+  message("Created ", normalizePath(renviron_file), ": put your LLM API key in it and restart R ",
+          "(only needed when use_llm = TRUE).")
 }
+readRenviron(renviron_file)
 rm(renviron_file)
 
 ########################################

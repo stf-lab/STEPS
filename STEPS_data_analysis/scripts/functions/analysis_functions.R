@@ -1336,6 +1336,11 @@ slope_females_chdmi = risk_ref_data %>%
 #   "openai"       gpt-6.2-sol                      OPENAI_API_KEY
 #   "claude"       claude-opus-5-5                  ANTHROPIC_API_KEY
 #   "gemini"       gemini-4-hydrogen                GEMINI_API_KEY
+#   "openrouter"   openai/gpt-oss-120b              OPENROUTER_API_KEY
+#
+# OpenRouter is one account and key for models from many companies: set
+# llm_model to any model name from https://openrouter.ai/models, e.g.
+# "anthropic/claude-sonnet-5-5".
 #
 # ("anthropic" also works for "claude", and "google" for "gemini".)
 # These defaults were current in December 2026. Providers retire models over
@@ -1345,24 +1350,19 @@ slope_females_chdmi = risk_ref_data %>%
 #   OpenAI: https://developers.openai.com/api/docs/models
 #   Claude: https://platform.claude.com/docs/en/about-claude/models/overview
 #   Gemini: https://ai.google.dev/gemini-api/docs/models
+#   OpenRouter: https://openrouter.ai/models
 #
-# API key: the first one found of
-#   1. llm_api_key in the survey's survey_config.R (survey folders are not
-#      uploaded by git),
-#   2. the provider's own variable in the table above, in the .Renviron file
-#      in the project folder (next to STEPS.Rproj), e.g. GEMINI_API_KEY=...,
-#   3. LLM_API_KEY in .Renviron (the older name API_KEY is still accepted).
-# See .Renviron.example. Never write the key into a script that git uploads.
-#
-# llm_base_url (optional) sends the requests to another address that speaks
-# the same API as the provider, e.g. a company proxy, or any OpenAI-compatible
-# server with llm_provider = "openai".
+# API keys live only in the .Renviron file in the project folder (next to
+# STEPS.Rproj), which git ignores; the main script creates it if missing.
+# The key used is the provider's own variable in the table above (e.g.
+# GEMINI_API_KEY=...), or else LLM_API_KEY (older name: API_KEY). Never
+# write a key into a script or survey_config.R.
 #
 # Provider, model and retry settings are set in the survey's survey_config.R;
 # the defaults below apply if a setting is missing there.
 
 if (!exists("llm_provider")) llm_provider = "groq"
-if (!exists("llm_base_url")) llm_base_url = ""
+if (!exists("llm_base_url")) llm_base_url = "" # "" = the provider's address below
 if (!exists("llm_model")) llm_model = ""
 if (!exists("llm_max_retries")) llm_max_retries = 5
 if (!exists("llm_max_wait_seconds")) llm_max_wait_seconds = 120
@@ -1392,6 +1392,11 @@ llm_providers = list(
     base_url = "https://generativelanguage.googleapis.com/v1beta",
     default_model = "gemini-4-hydrogen",
     key_variable = "GEMINI_API_KEY"
+  ),
+  openrouter = list(
+    base_url = "https://openrouter.ai/api/v1",
+    default_model = "openai/gpt-oss-120b",
+    key_variable = "OPENROUTER_API_KEY"
   )
 )
 
@@ -1401,15 +1406,13 @@ if (llm_provider == "google") llm_provider = "gemini"
 if (!llm_provider %in% names(llm_providers)) {
   stop("Unknown llm_provider '", llm_provider, "' in survey_config.R. Use one of: ",
        paste0('"', names(llm_providers), '"', collapse = ", "),
-       ". For another OpenAI-compatible server use \"openai\" and set llm_base_url.",
        call. = FALSE)
 }
 llm_base_url = if (nzchar(llm_base_url)) sub("/+$", "", llm_base_url) else llm_providers[[llm_provider]]$base_url
 
-# API key: survey_config.R, then the provider's own variable, then LLM_API_KEY
+# API key (.Renviron): the provider's own variable, then LLM_API_KEY
 api_key = ""
-for (key_candidate in c(if (exists("llm_api_key")) llm_api_key else "",
-                        Sys.getenv(llm_providers[[llm_provider]]$key_variable),
+for (key_candidate in c(Sys.getenv(llm_providers[[llm_provider]]$key_variable),
                         Sys.getenv("LLM_API_KEY", unset = Sys.getenv("API_KEY")))) {
   key_candidate = trimws(key_candidate)
   if (nzchar(key_candidate) && !key_candidate %in% c("INSERT API KEY HERE", "your-key-here")) {
@@ -1463,11 +1466,14 @@ llm_build_request = function(prompt_text, model, max_tokens,
                 headers = c(`x-goog-api-key` = key), body = body))
   }
 
-  # OpenAI-style Chat Completions API (Groq, OpenAI, compatible servers)
+  # OpenAI-style Chat Completions API (Groq, OpenAI, OpenRouter)
   body = list(model = model, messages = user_message)
   if (provider == "openai") {
     # Current OpenAI models reject max_tokens and custom temperature/top_p
     body$max_completion_tokens = max_tokens
+  } else if (provider == "openrouter") {
+    # Many different models: leave sampling settings to each model
+    body$max_tokens = max_tokens
   } else {
     body$max_tokens = max_tokens
     body$temperature = 0.7
@@ -1517,9 +1523,9 @@ llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens =
 
   if (!llm_key_available) {
     stop("No LLM API key found for llm_provider '", llm_provider, "'. Scripts 4 and 7 need one to ",
-         "draft report text. Set llm_api_key in the survey's survey_config.R, or add ",
+         "draft report text. Add ",
          llm_providers[[llm_provider]]$key_variable, "=your-key (or LLM_API_KEY=your-key) ",
-         "to the .Renviron file in the project folder (see .Renviron.example) and restart R. ",
+         "to the .Renviron file in the project folder and restart R. ",
          "Or set use_llm = FALSE in survey_config.R to write placeholder text instead.", call. = FALSE)
   }
   if (is.null(model) || is.na(model) || !nzchar(model)) {

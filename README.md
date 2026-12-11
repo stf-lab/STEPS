@@ -85,10 +85,9 @@ folders, back them up yourself (for example to OneDrive).
    | `min_denominator` | Minimum unweighted denominator for an estimate (default 100) |
    | `vars_exempt_77_88` | Variables where 77 and 88 are real values, not missing codes |
    | `data_file`, `xls_form_file`, `input_matrix_file`, `comparison_data_file` | Other input file names, if yours are not named `<ISO>_*.xlsx` |
-   | `llm_api_key` | Your LLM API key (optional; see step 6). Never in EXAMPLE. |
    | `use_llm` | `TRUE` to draft report text with an LLM (needs an API key); `FALSE` writes placeholder text, so everything runs without a key. EXAMPLE has `FALSE`. |
-   | `llm_provider`, `llm_model` | Which LLM drafts the text in steps 4 and 7: `"groq"` (default), `"openai"`, `"claude"` or `"gemini"`, and which model (`""` = the provider's default; see step 6) |
-   | `llm_base_url`, `llm_max_retries` | Optional: another address with the same API (e.g. an OpenAI-compatible server with `llm_provider = "openai"`), and how often to retry after rate limits or server errors |
+   | `llm_provider`, `llm_model` | Which LLM drafts the text in steps 4 and 7: `"groq"` (default), `"openai"`, `"claude"`, `"gemini"` or `"openrouter"`, and which model (`""` = the provider's default; see step 6) |
+   | `llm_max_retries` | How often to retry after rate limits or server errors (default 5) |
 
    If a setting is missing or wrong, the main script stops at the start and
    lists what to fix.
@@ -98,37 +97,50 @@ folders, back them up yourself (for example to OneDrive).
    example per provider (pick one pair):
 
    ```r
-   llm_provider = "groq";   llm_model = "openai/gpt-oss-120b"
-   llm_provider = "openai"; llm_model = "gpt-6.2-sol"
-   llm_provider = "claude"; llm_model = "claude-opus-5-5"
-   llm_provider = "gemini"; llm_model = "gemini-4-hydrogen"
+   llm_provider = "groq";       llm_model = "openai/gpt-oss-120b"
+   llm_provider = "openai";     llm_model = "gpt-6.2-sol"
+   llm_provider = "claude";     llm_model = "claude-opus-5-5"
+   llm_provider = "gemini";     llm_model = "gemini-4-hydrogen"
+   llm_provider = "openrouter"; llm_model = "anthropic/claude-sonnet-5-5"
    ```
 
-   The models above are each provider's default, used when `llm_model = ""`
-   (current in December 2026). The script prints the provider and model it
-   uses. Providers retire models over time; if a call fails because the
+   With `llm_model = ""` each provider uses its default: the models above,
+   except OpenRouter, whose default is `openai/gpt-oss-120b` (all current in
+   December 2026). The script prints the provider and model it uses.
+   [OpenRouter](https://openrouter.ai/models) is one account and one key for
+   models from many companies: set `llm_model` to any model name from its
+   list. Providers retire models over time; if a call fails because the
    model is not found, pick a current one from
    [Groq](https://console.groq.com/docs/models),
    [OpenAI](https://developers.openai.com/api/docs/models),
-   [Claude](https://platform.claude.com/docs/en/about-claude/models/overview) or
-   [Gemini](https://ai.google.dev/gemini-api/docs/models).
+   [Claude](https://platform.claude.com/docs/en/about-claude/models/overview),
+   [Gemini](https://ai.google.dev/gemini-api/docs/models) or
+   [OpenRouter](https://openrouter.ai/models).
 
-   Then give the scripts an API key for that provider
-   ([Groq](https://console.groq.com/keys),
+   Then put your API key in the file `.Renviron` in the project folder (next
+   to `STEPS.Rproj`). `.Renviron` is a plain text file that R reads when it
+   starts, to set values such as passwords and keys outside your scripts.
+   The main script creates it the first time it runs, with one empty line per
+   provider:
+
+   ```
+   GROQ_API_KEY=
+   OPENAI_API_KEY=
+   ANTHROPIC_API_KEY=
+   GEMINI_API_KEY=
+   OPENROUTER_API_KEY=
+   ```
+
+   Open it in RStudio (Files pane; turn on **Show Hidden Files** if you don't
+   see it), paste your key after the `=` for your provider, save, and restart
+   R (**Session > Restart R**). Get keys at
+   [Groq](https://console.groq.com/keys),
    [OpenAI](https://platform.openai.com/api-keys),
    [Claude](https://platform.claude.com/settings/keys),
-   [Gemini](https://aistudio.google.com/apikey)) in one of two ways:
-   - in your survey's `survey_config.R`, as `llm_api_key = "..."`. Your own
-     survey folders are ignored by git, so the key is not uploaded. Never put
-     a key in `surveys/EXAMPLE/survey_config.R`, which git does upload.
-   - or once for all surveys: copy `.Renviron.example` to `.Renviron` next to
-     `STEPS.Rproj` and put your keys in it, one per provider:
-     `GROQ_API_KEY=...`, `OPENAI_API_KEY=...`, `ANTHROPIC_API_KEY=...`,
-     `GEMINI_API_KEY=...` (or a single `LLM_API_KEY=...`). `.Renviron` is
-     ignored by git too, and switching `llm_provider` then picks the right key.
-
-   A key in `survey_config.R` wins over `.Renviron`. Never paste the key into
-   the scripts.
+   [Gemini](https://aistudio.google.com/apikey) or
+   [OpenRouter](https://openrouter.ai/settings/keys).
+   Git ignores `.Renviron`, so your keys are never uploaded. Never put a key
+   in a script or in `survey_config.R`.
 
 ## Running the analysis
 
