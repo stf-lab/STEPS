@@ -85,17 +85,25 @@ folders, back them up yourself (for example to OneDrive).
    | `min_denominator` | Minimum unweighted denominator for an estimate (default 100) |
    | `vars_exempt_77_88` | Variables where 77 and 88 are real values, not missing codes |
    | `data_file`, `xls_form_file`, `input_matrix_file`, `comparison_data_file` | Other input file names, if yours are not named `<ISO>_*.xlsx` |
+   | `llm_api_key` | Your LLM API key (optional; see step 6). Never in EXAMPLE. |
    | `use_llm` | `TRUE` to draft report text with an LLM (needs an API key); `FALSE` writes placeholder text, so everything runs without a key. EXAMPLE has `FALSE`. |
    | `llm_provider`, `llm_base_url`, `llm_model`, `llm_max_retries` | LLM settings for steps 4 and 7 (Groq by default, or OpenAI or any OpenAI-compatible endpoint) |
 
    If a setting is missing or wrong, the main script stops at the start and
    lists what to fix.
 
-6. Only for the LLM-drafted narrative in steps 4 and 7: copy `.Renviron.example`
-   to `.Renviron` next to `STEPS.Rproj` and put your key in it as
-   `LLM_API_KEY=...` (Groq keys: <https://console.groq.com/keys>). The main
-   script reads it at start-up, and `.Renviron` is ignored by git, so never
-   paste the key into the scripts.
+6. Only for the LLM-drafted narrative in steps 4 and 7 (`use_llm = TRUE`):
+   give the scripts your API key (Groq keys: <https://console.groq.com/keys>)
+   in one of two ways:
+   - in your survey's `survey_config.R`, as `llm_api_key = "..."`. Your own
+     survey folders are ignored by git, so the key is not uploaded. Never put
+     a key in `surveys/EXAMPLE/survey_config.R`, which git does upload.
+   - or once for all surveys: copy `.Renviron.example` to `.Renviron` next to
+     `STEPS.Rproj` and put the key in it as `LLM_API_KEY=...`. `.Renviron` is
+     ignored by git too.
+
+   A key in `survey_config.R` wins over `.Renviron`. Never paste the key into
+   the scripts.
 
 ## Running the analysis
 

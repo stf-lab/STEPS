@@ -81,7 +81,9 @@ options(survey.adjust.domain.lonely = TRUE) # Adjust for lonely PSUs in domain a
 # LLM settings (draft report and comparative report, scripts 4 and 7)
 ########################################
 # Scripts 4 and 7 need an API key to draft report text with an LLM.
-# Do NOT paste the key into this script. Instead, create a file called
+# Do NOT paste the key into this script. Either set llm_api_key in your
+# survey's survey_config.R (your survey folders are ignored by git), or
+# create a file called
 # .Renviron in the project folder (next to STEPS.Rproj) containing the line
 #   LLM_API_KEY=your-key-here
 # (copy .Renviron.example to get started). .Renviron is ignored by git, so the

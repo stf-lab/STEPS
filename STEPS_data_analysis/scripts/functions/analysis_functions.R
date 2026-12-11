@@ -1330,11 +1330,13 @@ slope_females_chdmi = risk_ref_data %>%
 # The narrative report (script 4) and the comparative report (script 7) send
 # prompts to an LLM that speaks the OpenAI-compatible chat API.
 #
-# The API key is read from the environment variable LLM_API_KEY. Put it in a
-# file called .Renviron in the project folder (next to STEPS.Rproj), e.g.
+# The API key is taken from llm_api_key in the survey's survey_config.R if it
+# is set there (survey folders are not uploaded by git). Otherwise it is read
+# from the environment variable LLM_API_KEY: put it in a file called .Renviron
+# in the project folder (next to STEPS.Rproj), e.g.
 #   LLM_API_KEY=your-key-here
-# then restart R. See .Renviron.example. Never write the key into a script.
-# (The older variable name API_KEY is still accepted.)
+# then restart R. See .Renviron.example. Never write the key into a script
+# that git uploads. (The older variable name API_KEY is still accepted.)
 #
 # Provider, model and retry settings are set in the survey's survey_config.R; the defaults
 # below apply if a setting is missing there.
@@ -1376,6 +1378,7 @@ if (nzchar(llm_base_url)) {
 
 # API key (from .Renviron / environment only)
 api_key = Sys.getenv("LLM_API_KEY", unset = Sys.getenv("API_KEY"))
+if (exists("llm_api_key") && nzchar(llm_api_key)) api_key = llm_api_key
 if (api_key %in% c("INSERT API KEY HERE", "your-key-here")) api_key = ""
 # use_llm = FALSE in survey_config.R: no LLM calls, placeholder text instead
 if (!exists("use_llm")) use_llm = TRUE
@@ -1449,8 +1452,9 @@ llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens =
 
   if (!llm_key_available) {
     stop("No LLM API key found. Scripts 4 and 7 need one to draft report text. ",
-         "Add LLM_API_KEY=your-key to the .Renviron file in the project folder ",
-         "(see .Renviron.example), then restart R.", call. = FALSE)
+         "Set llm_api_key in the survey's survey_config.R, or add LLM_API_KEY=your-key ",
+         "to the .Renviron file in the project folder (see .Renviron.example) and restart R. ",
+         "Or set use_llm = FALSE in survey_config.R to write placeholder text instead.", call. = FALSE)
   }
   if (is.null(model) || is.na(model) || !nzchar(model)) {
     stop("No LLM model selected. Set llm_model in survey_config.R.", call. = FALSE)

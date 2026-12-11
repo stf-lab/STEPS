@@ -140,6 +140,12 @@ load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.fr
   }
   # The smoke test switches the LLM off without editing the file
   if (nzchar(Sys.getenv("STEPS_USE_LLM"))) s$use_llm = toupper(Sys.getenv("STEPS_USE_LLM")) %in% c("TRUE", "YES", "1")
+  s$llm_api_key = trimws(as.character(value("llm_api_key", "")))
+  if (length(s$llm_api_key) != 1) problems = c(problems, "llm_api_key: must be one piece of text in quotes")
+  if (identical(survey, "EXAMPLE") && nzchar(s$llm_api_key[1])) {
+    warning("surveys/EXAMPLE is uploaded by git: do not keep an API key in its survey_config.R. ",
+            "Copy EXAMPLE to your own survey folder and put the key there.", call. = FALSE)
+  }
   s$llm_provider = as.character(value("llm_provider", "groq"))
   s$llm_base_url = as.character(value("llm_base_url", ""))
   s$llm_model = as.character(value("llm_model", ""))

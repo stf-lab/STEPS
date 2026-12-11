@@ -52,8 +52,11 @@ comparison_data_file = ""     # data_input/<ISO>_data_for_comparison.xlsx (scrip
 # whole pipeline runs without an API key (EXAMPLE and the smoke test do this).
 # Set it to TRUE for a real survey.
 use_llm = FALSE
-# The API key does NOT go here: put LLM_API_KEY=... in the .Renviron file
-# (see .Renviron.example), which git never uploads.
+# API key: your own survey folders are not uploaded by git, so you can put
+# the key in llm_api_key there. EXAMPLE IS uploaded by git: never put a real
+# key in this file. If llm_api_key is "", the key is read from LLM_API_KEY in
+# the .Renviron file (see .Renviron.example).
+llm_api_key = ""
 llm_provider = "groq"         # "groq" or "openai"
 llm_base_url = ""             # optional: any OpenAI-compatible endpoint
 llm_model = ""                # leave "" to pick the best available model
