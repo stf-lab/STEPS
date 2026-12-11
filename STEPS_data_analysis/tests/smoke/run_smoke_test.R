@@ -1,33 +1,21 @@
 ############################################################
-## SMOKE TEST: run the whole pipeline end to end
+## SMOKE TEST: run the whole pipeline on the EXAMPLE survey
 ############################################################
 #
-# Runs scripts 1a to 8 on a small synthetic dataset and checks that each
-# step finishes and writes its outputs. LLM calls (scripts 4 and 7) are
-# replaced by a stub that returns placeholder text, so no API key or
-# network access is needed.
+# Runs "0_main script.R" on surveys/EXAMPLE (scripts 1a to 8) in a fresh R
+# process, with the LLM switched off (placeholder text instead), and checks
+# that every step wrote its output. No API key or internet access needed.
 #
 # From RStudio or the R console (any working directory):
 #   source("STEPS_data_analysis/tests/smoke/run_smoke_test.R")
-# or open this file and press Source. To pass options, set them first:
-#   smoke_test_args = c("--only=3,4", "--keep")
-#   source("STEPS_data_analysis/tests/smoke/run_smoke_test.R")
+# or open this file and press Source.
 #
 # From a terminal, at the repository root:
-#   Rscript STEPS_data_analysis/tests/smoke/run_smoke_test.R [options]
+#   Rscript STEPS_data_analysis/tests/smoke/run_smoke_test.R [--survey=NAME]
 #
-# Options:
-#   --only=3,4       run only these steps (plus 1a and 1b, which every step
-#                    needs, and 6 before 7 or 8), for quicker debugging
-#   --keep           keep the temporary working folder and print its path;
-#                    on a failure, also save the workspace there for debugging
-#   --data-dir=PATH  folder holding the four ISO_*.xlsx inputs, e.g.
-#                    STEPS_data_analysis/surveys/EXAMPLE/data_input
-#                    (default: tests/smoke/fixtures, the synthetic data)
-#
-# The pipeline (smoke_pipeline.R) always runs in a fresh R process, in a
-# temporary copy of the project: your R session, its variables, and the
-# repository's surveys/ folders are left untouched.
+# --survey=NAME runs on another survey folder instead of EXAMPLE (from the
+# console: set smoke_test_args = "--survey=NAME" first, then source).
+# Outputs are written to that survey's outputs/ folder, as a normal run does.
 
 local({
   # Find this file: Rscript passes --file=, source() keeps it as 'ofile'
@@ -46,7 +34,8 @@ local({
   if (is.null(this_file) || !nzchar(this_file)) {
     stop("Could not tell where run_smoke_test.R is. Use source() with its full path.")
   }
-  pipeline = file.path(dirname(normalizePath(this_file)), "smoke_pipeline.R")
+  project_dir = normalizePath(file.path(dirname(normalizePath(this_file)), "..", ".."))
+  main_script = file.path(project_dir, "scripts", "0_main script.R")
 
   from_rscript = length(grep("^--file=", commandArgs(trailingOnly = FALSE))) == 1
   smoke_args = if (from_rscript) {
@@ -56,23 +45,60 @@ local({
   } else {
     character(0)
   }
+  survey_arg = grep("^--survey=", smoke_args, value = TRUE)
+  survey = if (length(survey_arg) > 0) sub("^--survey=", "", survey_arg[1]) else "EXAMPLE"
+  output_dir = file.path(project_dir, "surveys", survey, "outputs")
 
-  # Run the pipeline in a fresh R process
-  if (requireNamespace("callr", quietly = TRUE)) {
-    # Streams the output live, also in RStudio's console
-    status = callr::rscript(pipeline, cmdargs = smoke_args, show = TRUE,
-                            fail_on_status = FALSE, wd = getwd(), color = FALSE)$status
-  } else {
-    rscript = file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")
-    quote_type = if (.Platform$OS.type == "windows") "cmd" else "sh"
-    status = system2(rscript, c(shQuote(pipeline, type = quote_type), smoke_args))
-  }
+  # ---- Run the main script in a fresh R process --------------------------
+  # Its settings come from the environment: which survey, and no LLM
+  old_env = Sys.getenv(c("STEPS_SURVEY", "STEPS_USE_LLM"), unset = NA)
+  Sys.setenv(STEPS_SURVEY = survey, STEPS_USE_LLM = "FALSE")
+  on.exit({
+    for (n in names(old_env)) {
+      if (is.na(old_env[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, as.list(old_env[n]))
+    }
+  }, add = TRUE)
 
-  if (from_rscript) {
-    quit(status = status, save = "no")
-  } else if (status != 0) {
-    stop("Smoke test FAILED (see the messages above).", call. = FALSE)
-  } else {
-    message("Smoke test passed.")
+  message("Smoke test: running '0_main script.R' on surveys/", survey, " (LLM off)")
+  started = Sys.time() - 1
+  rscript = file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")
+  quote_type = if (.Platform$OS.type == "windows") "cmd" else "sh"
+  status = system2(rscript, shQuote(main_script, type = quote_type))
+
+  # ---- Check the outputs ---------------------------------------------------
+  problems = character(0)
+  if (status != 0) problems = c(problems, paste("0_main script.R stopped with an error (exit status", status, ")"))
+
+  outputs = list.files(output_dir, recursive = TRUE)
+  fresh = outputs[file.mtime(file.path(output_dir, outputs)) >= started]
+  # What each step must write (regular expressions on paths under outputs/)
+  expected_outputs = c(
+    "1b data processing report"   = "^Data processing report\\.docx$",
+    "2 databook"                  = "_Databook_.*\\.docx$",
+    "3 fact sheet"                = "_Fact_Sheet_.*\\.docx$",
+    "4 report sections"           = "^report sections/1_section_file\\.docx$",
+    "4 combined report"           = "_Combined_Narrative_Report_.*\\.docx$",
+    "5 infographic data"          = "^data_fromR\\.xlsx$",
+    "5 infographic charts"        = "-infographic charts\\.xlsx$",
+    "7 comparative sections"      = "^comparative/.*\\.docx$",
+    "8 comparative fact sheet"    = "[0-9]_Comparative_Factsheet_.*\\.docx$",
+    "8 comparative sheet by sex"  = "_Sex_Comparative_Factsheet_.*\\.docx$"
+  )
+  for (step in names(expected_outputs)) {
+    if (!any(grepl(expected_outputs[[step]], fresh))) {
+      problems = c(problems, paste0("step ", step, ": no new file matching ", expected_outputs[[step]]))
+    }
   }
+  empty = fresh[file.size(file.path(output_dir, fresh)) == 0]
+  if (length(empty) > 0) problems = c(problems, paste("empty output files:", paste(empty, collapse = ", ")))
+
+  message("\n==== Smoke test: new files in ", output_dir, " ====")
+  message(paste0("  ", fresh, collapse = "\n"))
+
+  if (length(problems) > 0) {
+    msg = paste0("SMOKE TEST FAILED:\n  ", paste(problems, collapse = "\n  "))
+    if (from_rscript) { message("\n", msg); quit(status = 1, save = "no") }
+    stop(msg, call. = FALSE)
+  }
+  message("\nSMOKE TEST PASSED: ", length(fresh), " output files.")
 })

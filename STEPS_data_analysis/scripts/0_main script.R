@@ -13,14 +13,25 @@ rm(list = ls())
 
 survey_folder = ""
 
+# (The smoke test passes the folder name in the STEPS_SURVEY variable instead)
+if (!nzchar(survey_folder)) survey_folder = Sys.getenv("STEPS_SURVEY")
+
 ########################################
 # Set working directory
 ########################################
 
 # Get the directory of the currently executing script
 srcdir = getSrcDirectory(function(){})[1]
+if (is.na(srcdir)) srcdir = ""
 
-# If srcdir is empty, use the active RStudio document's directory
+# Run from a terminal with Rscript: use the script's path
+if (srcdir == "") {
+  file_arg = sub("^--file=", "", grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE))
+  if (length(file_arg) == 1) srcdir = dirname(normalizePath(file_arg))
+  rm(file_arg)
+}
+
+# If srcdir is still empty, use the active RStudio document's directory
 if (srcdir == "") {
   srcdir = dirname(rstudioapi::getActiveDocumentContext()$path)
 }
@@ -34,14 +45,24 @@ setwd(parent_dir)
 # Clean up temporary variables
 rm(srcdir, parent_dir)
 
+# The templates and matrix hold non-ASCII text (e.g. "18–69"); outside a
+# UTF-8 locale R mangles it and flextable fails. Windows R 4.2+ is UTF-8.
+if (!isTRUE(l10n_info()$`UTF-8`)) {
+  for (loc in c("C.UTF-8", "en_US.UTF-8", "English_United States.utf8")) {
+    if (nzchar(suppressWarnings(Sys.setlocale("LC_ALL", loc)))) break
+  }
+  if (!isTRUE(l10n_info()$`UTF-8`)) warning("R is not running in a UTF-8 locale; some outputs may fail.")
+  rm(loc)
+}
+
 ########################################
 # Load required packages
 ########################################
 
 package.list = c(
-  'ggplot2','ggtext','dplyr','tidyr','ggimage','ggpubr','grid','cowplot','officer',
+  'ggplot2','ggtext','dplyr','tidyr','ggpubr','grid','cowplot','officer',
   'flextable','readxl','writexl','purrr','stringr','httr','jsonlite',
-  'openxlsx','tidyverse','survey','haven','polyglotr','magrittr','knitr','docxtractr',
+  'openxlsx','tidyverse','survey','haven','magrittr','knitr',
   'future.apply','future','patchwork'
 )
 

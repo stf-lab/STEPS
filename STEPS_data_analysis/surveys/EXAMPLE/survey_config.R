@@ -48,6 +48,10 @@ input_matrix_file = ""        # data_input/<ISO>_input_matrix.xlsx
 comparison_data_file = ""     # data_input/<ISO>_data_for_comparison.xlsx (scripts 6 to 8)
 
 # ---- LLM for draft report text (scripts 4 and 7) --------------------
+# use_llm = FALSE writes placeholder text instead of calling the LLM, so the
+# whole pipeline runs without an API key (EXAMPLE and the smoke test do this).
+# Set it to TRUE for a real survey.
+use_llm = FALSE
 # The API key does NOT go here: put LLM_API_KEY=... in the .Renviron file
 # (see .Renviron.example), which git never uploads.
 llm_provider = "groq"         # "groq" or "openai"

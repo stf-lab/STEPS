@@ -19,7 +19,7 @@ rev_comp_indicator_results_list = future_lapply(
 # Combine all section-level results into a single dataframe
 rev_comp_indicator_results = do.call(rbind, rev_comp_indicator_results_list) 
 
-# Dropping indicators with less than denom_limit (see 0_main script for the setting)
+# Dropping indicators with less than denom_limit (min_denominator in survey_config.R)
 rev_comp_indicator_results = rev_comp_indicator_results %>%
                              dplyr::filter(total_n >= denom_limit) %>%
                              dplyr::select(-total_n)

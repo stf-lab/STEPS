@@ -1,8 +1,8 @@
 name: Smoke test
 
-# Runs the whole STEPS pipeline (scripts 1a to 8) on the small synthetic
-# dataset in STEPS_data_analysis/tests/smoke/fixtures. LLM calls are stubbed,
-# so no API key is needed.
+# Runs the whole STEPS pipeline (scripts 1a to 8, via 0_main script.R) on the
+# EXAMPLE survey in STEPS_data_analysis/surveys/EXAMPLE, with the LLM switched
+# off, so no API key is needed.
 
 on:
   push:

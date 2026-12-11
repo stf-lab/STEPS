@@ -19,7 +19,7 @@ STEPS_data_analysis/
   surveys/                      One folder per survey (only EXAMPLE is in git)
     EXAMPLE/
       survey_config.R           The survey's settings: country, ISO code, years ...
-      data_input/               The survey's input files (ISO_* demo files)
+      data_input/               The survey's input files (small synthetic demo data)
       outputs/                  Created on first run: data book, fact sheet ...
   scripts/
     0_main script.R             Entry point: picks a survey, then runs steps 1 to 8
@@ -85,6 +85,7 @@ folders, back them up yourself (for example to OneDrive).
    | `min_denominator` | Minimum unweighted denominator for an estimate (default 100) |
    | `vars_exempt_77_88` | Variables where 77 and 88 are real values, not missing codes |
    | `data_file`, `xls_form_file`, `input_matrix_file`, `comparison_data_file` | Other input file names, if yours are not named `<ISO>_*.xlsx` |
+   | `use_llm` | `TRUE` to draft report text with an LLM (needs an API key); `FALSE` writes placeholder text, so everything runs without a key. EXAMPLE has `FALSE`. |
    | `llm_provider`, `llm_base_url`, `llm_model`, `llm_max_retries` | LLM settings for steps 4 and 7 (Groq by default, or OpenAI or any OpenAI-compatible endpoint) |
 
    If a setting is missing or wrong, the main script stops at the start and
@@ -119,7 +120,8 @@ loads the packages and then sources each step in order:
 Steps 1a and 1b must always run first. Steps 2 to 5 are independent of each
 other, as are 7 and 8 once 6 has run. To produce only some outputs, comment out
 the `source(...)` lines you don't need in the main script. Without a previous
-survey, comment out steps 6 to 8; without an API key, comment out 4 and 7.
+survey, comment out steps 6 to 8; without an API key, set `use_llm = FALSE`
+in `survey_config.R` and steps 4 and 7 write placeholder text.
 
 Output file names start with `<ISO>-<survey_year>`. Most Word outputs also
 carry a timestamp, so earlier runs are kept; comparative report sections go to
@@ -129,13 +131,13 @@ carry a timestamp, so earlier runs are kept; comparative report sections go to
 
 ## Smoke test
 
-`STEPS_data_analysis/tests/smoke/run_smoke_test.R` runs every step on a small
-synthetic dataset, with the LLM calls stubbed out, and checks that each step
-writes its outputs. GitHub Actions runs it on every push. To run it yourself,
-open that file in RStudio and press Source, or in the R console:
+`STEPS_data_analysis/tests/smoke/run_smoke_test.R` runs `0_main script.R` on
+the EXAMPLE survey in a fresh R process, with the LLM switched off, and checks
+that every step wrote its output. GitHub Actions runs it on every push. To run
+it yourself, open that file in RStudio and press Source, or in the R console:
 
 ```
 source("STEPS_data_analysis/tests/smoke/run_smoke_test.R")
 ```
 
-See `STEPS_data_analysis/tests/smoke/README.md` for options.
+See `STEPS_data_analysis/tests/smoke/README.md` for details.

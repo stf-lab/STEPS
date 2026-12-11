@@ -31,7 +31,7 @@ comp_indicator_results_list = future_lapply(
 comp_indicator_results = do.call(rbind, comp_indicator_results_list) %>% 
   arrange(arrange_num)
 
-# Dropping indicators with less than denom_limit (see 0_main script for the setting)
+# Dropping indicators with less than denom_limit (min_denominator in survey_config.R)
 comp_indicator_results = comp_indicator_results %>%
                               dplyr::filter(total_n >= denom_limit) %>%
                               dplyr::select(-total_n)

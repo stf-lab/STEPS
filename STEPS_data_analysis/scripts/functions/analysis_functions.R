@@ -1336,7 +1336,7 @@ slope_females_chdmi = risk_ref_data %>%
 # then restart R. See .Renviron.example. Never write the key into a script.
 # (The older variable name API_KEY is still accepted.)
 #
-# Provider, model and retry settings are set in 0_main script.R; the defaults
+# Provider, model and retry settings are set in the survey's survey_config.R; the defaults
 # below apply if a setting is missing there.
 #
 # NOTE: models are deprecated over time. Check your provider's documentation
@@ -1377,6 +1377,9 @@ if (nzchar(llm_base_url)) {
 # API key (from .Renviron / environment only)
 api_key = Sys.getenv("LLM_API_KEY", unset = Sys.getenv("API_KEY"))
 if (api_key %in% c("INSERT API KEY HERE", "your-key-here")) api_key = ""
+# use_llm = FALSE in survey_config.R: no LLM calls, placeholder text instead
+if (!exists("use_llm")) use_llm = TRUE
+if (!isTRUE(use_llm)) api_key = ""
 llm_key_available = nzchar(api_key)
 
 ##Model selection
@@ -1424,7 +1427,7 @@ if (llm_key_available && !nzchar(llm_model)) {
     }
   } else if (!is.null(resp)) {
     warning("Listing models failed (HTTP ", httr::status_code(resp),
-            "). Check LLM_API_KEY, or set llm_model in 0_main script.R.")
+            "). Check LLM_API_KEY, or set llm_model in survey_config.R.")
   }
 }
 
@@ -1439,13 +1442,18 @@ if (llm_key_available && !is.na(selected_model)) {
 llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens = 8194,
                                max_retries = llm_max_retries) {
 
+  if (!isTRUE(use_llm)) {
+    return(paste("[Placeholder text: the LLM is switched off (use_llm = FALSE in",
+                 "survey_config.R). Set use_llm = TRUE to draft this text with an LLM.]"))
+  }
+
   if (!llm_key_available) {
     stop("No LLM API key found. Scripts 4 and 7 need one to draft report text. ",
          "Add LLM_API_KEY=your-key to the .Renviron file in the project folder ",
          "(see .Renviron.example), then restart R.", call. = FALSE)
   }
   if (is.null(model) || is.na(model) || !nzchar(model)) {
-    stop("No LLM model selected. Set llm_model in 0_main script.R.", call. = FALSE)
+    stop("No LLM model selected. Set llm_model in survey_config.R.", call. = FALSE)
   }
 
   # Ensuring UTF-8 encoding to avoid warning
@@ -1512,7 +1520,7 @@ llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens =
     }
 
     if (attempt > max_retries) {
-      stop(sprintf("LLM API call failed after %d retries (%s). Try again later, or raise llm_max_retries in 0_main script.R.",
+      stop(sprintf("LLM API call failed after %d retries (%s). Try again later, or raise llm_max_retries in survey_config.R.",
                    max_retries, reason), call. = FALSE)
     }
 

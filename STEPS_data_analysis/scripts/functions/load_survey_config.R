@@ -15,7 +15,7 @@
 # input_data_file, output_dir, ...). Nothing survey-specific is written in
 # the scripts themselves.
 #
-# Used by "0_main script.R" and by the smoke test.
+# Used by "0_main script.R".
 
 # List the survey folders (those that hold a survey_config.R)
 list_surveys = function(surveys_dir = "surveys") {
@@ -134,6 +134,12 @@ load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.fr
   if (length(s$vars_exempt_77_88) == 0) s$vars_exempt_77_88 = c("")
 
   # ---- LLM (scripts 4 and 7) -----------------------------------------------
+  s$use_llm = value("use_llm", TRUE)
+  if (!is.logical(s$use_llm) || length(s$use_llm) != 1 || is.na(s$use_llm)) {
+    problems = c(problems, "use_llm: must be TRUE or FALSE")
+  }
+  # The smoke test switches the LLM off without editing the file
+  if (nzchar(Sys.getenv("STEPS_USE_LLM"))) s$use_llm = toupper(Sys.getenv("STEPS_USE_LLM")) %in% c("TRUE", "YES", "1")
   s$llm_provider = as.character(value("llm_provider", "groq"))
   s$llm_base_url = as.character(value("llm_base_url", ""))
   s$llm_model = as.character(value("llm_model", ""))
@@ -184,6 +190,7 @@ load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.fr
   for (name in names(s)) assign(name, s[[name]], envir = envir)
   message("Survey: ", survey, " (", s$country, ", ", s$country_ISO, ", ", s$survey_year, ")",
           "\nInputs:  ", file.path(s$survey_dir, "data_input"),
-          "\nOutputs: ", s$output_dir)
+          "\nOutputs: ", s$output_dir,
+          if (isTRUE(s$use_llm)) "" else "\nLLM:     off (use_llm = FALSE): report text is placeholder text")
   invisible(s)
 }
