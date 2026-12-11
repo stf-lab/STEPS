@@ -4,7 +4,7 @@
 #
 # Every survey has its own folder under surveys/, for example
 #
-#   surveys/Moldova-2026/
+#   surveys/Country-2026/
 #     survey_config.R      <- country, ISO code, years, language, stratifiers ...
 #     data_input/          <- the survey's input files (ISO_data.xlsx etc.)
 #     outputs/             <- created by the scripts: databook, fact sheet ...
@@ -33,7 +33,7 @@ choose_survey = function(surveys_dir = "surveys") {
   surveys = list_surveys(surveys_dir)
   if (length(surveys) == 0) {
     stop("No survey folders found in ", normalizePath(surveys_dir, mustWork = FALSE),
-         ". Copy surveys/EXAMPLE to a new folder (e.g. surveys/Moldova-2026) and edit its survey_config.R.",
+         ". Copy surveys/EXAMPLE to a new folder (e.g. surveys/Country-2026) and edit its survey_config.R.",
          call. = FALSE)
   }
   if (length(surveys) == 1) {

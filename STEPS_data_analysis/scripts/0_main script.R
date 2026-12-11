@@ -9,7 +9,7 @@ rm(list = ls())
 # and its input files. Outputs are written to that folder too.
 #
 # Leave survey_folder = "" to pick the survey from a list when you run this
-# script, or write the folder name, e.g. survey_folder = "Moldova-2026".
+# script, or write the folder name, e.g. survey_folder = "Country-2026".
 
 survey_folder = ""
 

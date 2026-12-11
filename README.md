@@ -59,7 +59,7 @@ folders, back them up yourself (for example to OneDrive).
    ```
 
 3. Create a folder for your survey: copy `STEPS_data_analysis/surveys/EXAMPLE`
-   and rename the copy, for example `surveys/Moldova-2026`.
+   and rename the copy, for example `surveys/Country-2026`.
 
 4. Put the survey's files in its `data_input/` folder (or in the folder you
    set as `input_dir`), replacing `ISO` in each file name with the
@@ -88,7 +88,7 @@ folders, back them up yourself (for example to OneDrive).
    | `report_significance` | `"Yes"` or `"No"`: whether to report significance in comparisons |
    | `min_denominator` | Minimum unweighted denominator for an estimate (default 100) |
    | `vars_exempt_77_88` | Variables where 77 and 88 are real values, not missing codes |
-   | `input_dir`, `output_dir` | Where the input files are and where outputs go. `""` uses `data_input/` and `outputs/` in the survey folder; any other folder works, written with forward slashes (`"C:/Users/me/OneDrive/STEPS/data"`) |
+   | `input_dir`, `output_dir` | Where the input files are and where outputs go. By default (`""`) they are `surveys/<survey folder>/data_input` and `surveys/<survey folder>/outputs`; any other folder works, written as a full path with forward slashes (`"D:/STEPS-data/Country-2026/data"`) |
    | `use_llm` | `TRUE` to draft report text with an LLM (needs an API key); `FALSE` writes placeholder text, so everything runs without a key. EXAMPLE has `FALSE`. |
    | `llm_provider`, `llm_model` | Which LLM drafts the text in steps 4 and 7: `"groq"` (default), `"openai"`, `"claude"`, `"gemini"` or `"openrouter"`, and which model (`""` = the provider's default; see step 6) |
    | `llm_max_retries` | How often to retry after rate limits or server errors (default 5) |
