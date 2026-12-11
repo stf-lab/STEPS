@@ -5,8 +5,8 @@
 # Do not run this file directly: run_smoke_test.R starts it in a fresh R
 # process. See run_smoke_test.R for the options.
 #
-# The survey settings come from tests/smoke/survey_config.yml, read by the
-# same loader as "0_main script.R" (scripts/functions/survey_config.R).
+# The survey settings come from tests/smoke/survey_config.R, read by the
+# same loader as "0_main script.R" (scripts/functions/load_survey_config.R).
 
 ########################################
 # Locate the project
@@ -45,7 +45,7 @@ unlink(workdir, recursive = TRUE)
 survey_input_dir = file.path(workdir, "surveys", "SMOKE", "data_input")
 dir.create(survey_input_dir, recursive = TRUE)
 invisible(file.copy(file.path(project_dir, c("scripts", "templates")), workdir, recursive = TRUE))
-invisible(file.copy(file.path(smoke_dir, "survey_config.yml"), dirname(survey_input_dir)))
+invisible(file.copy(file.path(smoke_dir, "survey_config.R"), dirname(survey_input_dir)))
 input_files = c("ISO_data.xlsx", "ISO_data_for_comparison.xlsx",
                 "ISO_input_matrix.xlsx", "ISO_xls_form.xlsx")
 missing_inputs = input_files[!file.exists(file.path(data_dir, input_files))]
@@ -67,7 +67,7 @@ package.list = c(
   'ggplot2','ggtext','dplyr','tidyr','ggpubr','grid','cowplot','officer',
   'flextable','readxl','writexl','purrr','stringr','httr','jsonlite',
   'openxlsx','tidyverse','survey','haven','magrittr','knitr',
-  'future.apply','future','patchwork','yaml'
+  'future.apply','future','patchwork'
 )
 invisible(lapply(package.list, function(pkg) {
   suppressPackageStartupMessages(library(pkg, character.only = TRUE))
@@ -77,13 +77,13 @@ options(survey.lonely.psu = "adjust")
 options(survey.adjust.domain.lonely = TRUE)
 
 ########################################
-# Settings (from tests/smoke/survey_config.yml, as 0_main script.R does)
+# Settings (from tests/smoke/survey_config.R, as 0_main script.R does)
 ########################################
 
 # No key: the LLM stub below stands in for the provider
 Sys.setenv(LLM_API_KEY = "", API_KEY = "")
 
-source("scripts/functions/survey_config.R", local = TRUE)
+source("scripts/functions/load_survey_config.R", local = TRUE)
 load_survey_config("SMOKE", surveys_dir = "surveys")
 llm_max_retries = 0
 

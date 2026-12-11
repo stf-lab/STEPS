@@ -41,6 +41,6 @@ indicator matrix and XLS form are copied unchanged. Re-run that script only
 if the demo inputs change shape.
 
 `run_smoke_test.R` only starts the run; the steps themselves are in
-`smoke_pipeline.R`. Its survey settings are in `survey_config.yml` here, read
-by the same loader as `0_main script.R` (`scripts/functions/survey_config.R`).
+`smoke_pipeline.R`. Its survey settings are in `survey_config.R` here, read
+by the same loader as `0_main script.R` (`scripts/functions/load_survey_config.R`).
 If you add a setting to the survey config, add it here too.

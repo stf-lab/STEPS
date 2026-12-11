@@ -1,26 +1,26 @@
 ############################################################
-## SURVEY SETTINGS: read a survey's survey_config.yml
+## SURVEY SETTINGS: read a survey's survey_config.R
 ############################################################
 #
 # Every survey has its own folder under surveys/, for example
 #
 #   surveys/Moldova-2026/
-#     survey_config.yml    <- country, ISO code, years, language, stratifiers ...
+#     survey_config.R      <- country, ISO code, years, language, stratifiers ...
 #     data_input/          <- the survey's input files (ISO_data.xlsx etc.)
 #     outputs/             <- created by the scripts: databook, fact sheet ...
 #     temp/                <- created by the scripts: intermediate files
 #
-# load_survey_config() reads survey_config.yml, checks it, and sets the
+# load_survey_config() reads survey_config.R, checks it, and sets the
 # variables the step scripts use (country, country_ISO, survey_year,
 # input_data_file, output_dir, ...). Nothing survey-specific is written in
 # the scripts themselves.
 #
 # Used by "0_main script.R" and by the smoke test.
 
-# List the survey folders (those that hold a survey_config.yml)
+# List the survey folders (those that hold a survey_config.R)
 list_surveys = function(surveys_dir = "surveys") {
   folders = list.dirs(surveys_dir, full.names = FALSE, recursive = FALSE)
-  folders[file.exists(file.path(surveys_dir, folders, "survey_config.yml"))]
+  folders[file.exists(file.path(surveys_dir, folders, "survey_config.R"))]
 }
 
 # Ask which survey to analyse (used when survey_folder is left empty in the main script)
@@ -28,7 +28,7 @@ choose_survey = function(surveys_dir = "surveys") {
   surveys = list_surveys(surveys_dir)
   if (length(surveys) == 0) {
     stop("No survey folders found in ", normalizePath(surveys_dir, mustWork = FALSE),
-         ". Copy surveys/EXAMPLE to a new folder (e.g. surveys/Moldova-2026) and edit its survey_config.yml.",
+         ". Copy surveys/EXAMPLE to a new folder (e.g. surveys/Moldova-2026) and edit its survey_config.R.",
          call. = FALSE)
   }
   if (length(surveys) == 1) {
@@ -46,16 +46,19 @@ choose_survey = function(surveys_dir = "surveys") {
 
 load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.frame()) {
   survey_dir = file.path(surveys_dir, survey)
-  config_file = file.path(survey_dir, "survey_config.yml")
+  config_file = file.path(survey_dir, "survey_config.R")
   if (!file.exists(config_file)) {
     stop("Cannot find ", normalizePath(config_file, mustWork = FALSE), ".\n",
          "Survey folders available: ", paste(list_surveys(surveys_dir), collapse = ", "),
          call. = FALSE)
   }
-  if (!requireNamespace("yaml", quietly = TRUE)) {
-    stop("The 'yaml' package is needed to read survey_config.yml: install.packages('yaml')", call. = FALSE)
-  }
-  cfg = yaml::read_yaml(config_file)
+  # Run the settings file in its own environment, so it only sets values
+  # and cannot change anything in the analysis session
+  cfg_env = new.env(parent = baseenv())
+  tryCatch(sys.source(config_file, envir = cfg_env, keep.source = FALSE),
+           error = function(e) stop("Error in ", config_file, ":\n  ", conditionMessage(e),
+                                    "\nCheck for a missing quote, comma or bracket.", call. = FALSE))
+  cfg = as.list(cfg_env)
   problems = character(0)
 
   # ---- helpers -------------------------------------------------------------
@@ -83,7 +86,7 @@ load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.fr
     v = value(key, default)
     as.character(unlist(v))
   }
-  # YAML reads Yes/No as true/false; accept both spellings
+  # Accept "Yes"/"No" as well as TRUE/FALSE
   yes_no = function(key, default) {
     v = value(key, default)
     if (is.logical(v)) return(if (isTRUE(v)) "Yes" else "No")
@@ -131,24 +134,23 @@ load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.fr
   if (length(s$vars_exempt_77_88) == 0) s$vars_exempt_77_88 = c("")
 
   # ---- LLM (scripts 4 and 7) -----------------------------------------------
-  llm = value("llm", list())
-  s$llm_provider = as.character(if (is.null(llm$provider)) "groq" else llm$provider)
-  s$llm_base_url = as.character(if (is.null(llm$base_url)) "" else llm$base_url)
-  s$llm_model = as.character(if (is.null(llm$model)) "" else llm$model)
-  s$llm_max_retries = as.numeric(if (is.null(llm$max_retries)) 5 else llm$max_retries)
+  s$llm_provider = as.character(value("llm_provider", "groq"))
+  s$llm_base_url = as.character(value("llm_base_url", ""))
+  s$llm_model = as.character(value("llm_model", ""))
+  s$llm_max_retries = suppressWarnings(as.numeric(value("llm_max_retries", 5)))
+  if (is.na(s$llm_max_retries)) problems = c(problems, "llm_max_retries: must be a number")
 
   # ---- input files ---------------------------------------------------------
   iso = s$country_ISO
-  inputs = value("input_files", list())
   input_file = function(key, default_name) {
-    name = inputs[[key]]
-    if (is.null(name) || !nzchar(name)) name = file.path("data_input", default_name)
+    name = as.character(value(key, ""))
+    if (!nzchar(name)) name = file.path("data_input", default_name)
     path_in_survey(name)
   }
-  s$input_data_file = input_file("data", paste0(iso, "_data.xlsx"))
-  s$input_xls_form_file = input_file("xls_form", paste0(iso, "_xls_form.xlsx"))
-  s$input_matrix_file = input_file("input_matrix", paste0(iso, "_input_matrix.xlsx"))
-  s$input_comparison_file = input_file("comparison_data", paste0(iso, "_data_for_comparison.xlsx"))
+  s$input_data_file = input_file("data_file", paste0(iso, "_data.xlsx"))
+  s$input_xls_form_file = input_file("xls_form_file", paste0(iso, "_xls_form.xlsx"))
+  s$input_matrix_file = input_file("input_matrix_file", paste0(iso, "_input_matrix.xlsx"))
+  s$input_comparison_file = input_file("comparison_data_file", paste0(iso, "_data_for_comparison.xlsx"))
   for (key in c("input_data_file", "input_xls_form_file", "input_matrix_file")) {
     if (!file.exists(s[[key]])) problems = c(problems, paste0("input file not found: ", s[[key]]))
   }

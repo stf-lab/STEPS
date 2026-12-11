@@ -18,7 +18,7 @@ STEPS.Rproj                     RStudio project file
 STEPS_data_analysis/
   surveys/                      One folder per survey (only EXAMPLE is in git)
     EXAMPLE/
-      survey_config.yml         The survey's settings: country, ISO code, years ...
+      survey_config.R           The survey's settings: country, ISO code, years ...
       data_input/               The survey's input files (ISO_* demo files)
       outputs/                  Created on first run: data book, fact sheet ...
   scripts/
@@ -52,7 +52,7 @@ folders, back them up yourself (for example to OneDrive).
      "officer", "flextable", "readxl", "writexl", "purrr", "stringr", "httr",
      "jsonlite", "openxlsx", "tidyverse", "survey", "haven",
      "polyglotr", "magrittr", "knitr", "docxtractr", "future.apply", "future",
-     "patchwork", "yaml", "rstudioapi"
+     "patchwork", "rstudioapi"
    ))
    ```
 
@@ -61,7 +61,7 @@ folders, back them up yourself (for example to OneDrive).
 
 4. Put the survey's files in its `data_input/` folder, replacing `ISO` in
    each file name with the country's 3-letter ISO code (or set other file
-   names under `input_files` in `survey_config.yml`):
+   names in `survey_config.R`):
 
    | File | Used by | Contents |
    |---|---|---|
@@ -70,8 +70,8 @@ folders, back them up yourself (for example to OneDrive).
    | `ISO_input_matrix.xlsx` | 1a onwards | Indicator matrix (`indicators` sheet) |
    | `ISO_data_for_comparison.xlsx` | 6 | Previous survey round, only for comparative outputs |
 
-5. Edit the survey's `survey_config.yml` (Notepad or RStudio). Each setting
-   is explained in the file:
+5. Edit the survey's `survey_config.R` in RStudio. It is a short R file that
+   only sets values, and each setting is explained in it:
 
    | Setting | Meaning |
    |---|---|
@@ -84,8 +84,8 @@ folders, back them up yourself (for example to OneDrive).
    | `report_significance` | `"Yes"` or `"No"`: whether to report significance in comparisons |
    | `min_denominator` | Minimum unweighted denominator for an estimate (default 100) |
    | `vars_exempt_77_88` | Variables where 77 and 88 are real values, not missing codes |
-   | `input_files` | Other input file names, if yours are not named `<ISO>_*.xlsx` |
-   | `llm` (`provider`, `base_url`, `model`, `max_retries`) | LLM settings for steps 4 and 7 (Groq by default, or OpenAI or any OpenAI-compatible endpoint) |
+   | `data_file`, `xls_form_file`, `input_matrix_file`, `comparison_data_file` | Other input file names, if yours are not named `<ISO>_*.xlsx` |
+   | `llm_provider`, `llm_base_url`, `llm_model`, `llm_max_retries` | LLM settings for steps 4 and 7 (Groq by default, or OpenAI or any OpenAI-compatible endpoint) |
 
    If a setting is missing or wrong, the main script stops at the start and
    lists what to fix.
@@ -101,7 +101,7 @@ folders, back them up yourself (for example to OneDrive).
 Open `STEPS.Rproj`, then open `STEPS_data_analysis/scripts/0_main script.R`
 and run it from top to bottom (in RStudio, **Source**). It asks which survey
 folder to analyse (to skip the question, write the folder name in
-`survey_folder = ""` near the top), reads that survey's `survey_config.yml`,
+`survey_folder = ""` near the top), reads that survey's `survey_config.R`,
 loads the packages and then sources each step in order:
 
 | Step | Script | What it does | Needs |

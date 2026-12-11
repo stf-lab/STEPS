@@ -7,7 +7,7 @@
 #######################################
 
 ## Files in data input folder
-data = read.xlsx(input_data_file) # Reads data from the survey's data file (input_data_file, set from survey_config.yml) into a data frame called 'data'.
+data = read.xlsx(input_data_file) # Reads data from the survey's data file (input_data_file, set from survey_config.R) into a data frame called 'data'.
 colnames(data) = tolower(colnames(data)) # Converts all column names in the 'data' data frame to lowercase to ensure uniformity in column name handling.
 
 ##Checking weight steps in matrix match what is in the dataset

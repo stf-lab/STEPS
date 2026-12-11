@@ -5,7 +5,7 @@ rm(list = ls())
 # Which survey to analyse
 ########################################
 # Each survey has its own folder in STEPS_data_analysis/surveys/ holding
-# survey_config.yml (country, ISO code, years, language, stratifiers ...)
+# survey_config.R (country, ISO code, years, language, stratifiers ...)
 # and its input files. Outputs are written to that folder too.
 #
 # Leave survey_folder = "" to pick the survey from a list when you run this
@@ -42,7 +42,7 @@ package.list = c(
   'ggplot2','ggtext','dplyr','tidyr','ggimage','ggpubr','grid','cowplot','officer',
   'flextable','readxl','writexl','purrr','stringr','httr','jsonlite',
   'openxlsx','tidyverse','survey','haven','polyglotr','magrittr','knitr','docxtractr',
-  'future.apply','future','patchwork','yaml'
+  'future.apply','future','patchwork'
 )
 
 
@@ -71,15 +71,15 @@ for (renviron_file in c("../.Renviron", ".Renviron")) {
 rm(renviron_file)
 
 ########################################
-# Survey settings (from surveys/<survey>/survey_config.yml)
+# Survey settings (from surveys/<survey>/survey_config.R)
 ########################################
-# All survey-specific settings live in the survey's survey_config.yml:
+# All survey-specific settings live in the survey's survey_config.R:
 # country, country_ISO, CVD_ISO, survey_year, previous_survey_year,
 # language, report_signf, demog_section_header, stratifiers,
 # vars_exempt_77_88, denom_limit, LLM options and input file paths.
 # Edit that file, not this script.
 
-source("scripts/functions/survey_config.R", local = TRUE)
+source("scripts/functions/load_survey_config.R", local = TRUE)
 if (!nzchar(survey_folder)) survey_folder = choose_survey("surveys")
 load_survey_config(survey_folder, surveys_dir = "surveys")
 
