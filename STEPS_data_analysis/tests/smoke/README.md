@@ -23,7 +23,8 @@ The main script runs in a fresh R process, so your own R session and its
 variables are left alone. Outputs go to `surveys/EXAMPLE/outputs/`, which git
 ignores.
 
-To check one of your own surveys the same way, add `--survey=Moldova-2026`
+To check one of your own surveys the same way (one that keeps the default
+`output_dir`), add `--survey=Moldova-2026`
 (from the console: `smoke_test_args = "--survey=Moldova-2026"`, then source).
 
 ## The EXAMPLE data

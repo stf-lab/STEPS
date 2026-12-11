@@ -10,6 +10,11 @@
 #     outputs/             <- created by the scripts: databook, fact sheet ...
 #     temp/                <- created by the scripts: intermediate files
 #
+# input_dir and output_dir in survey_config.R can point elsewhere instead
+# (e.g. a OneDrive folder). Input files are found by their names:
+#   <ISO>_data.xlsx, <ISO>_xls_form.xlsx, <ISO>_input_matrix.xlsx and
+#   <ISO>_data_for_comparison.xlsx (scripts 6 to 8 only)
+#
 # load_survey_config() reads survey_config.R, checks it, and sets the
 # variables the step scripts use (country, country_ISO, survey_year,
 # input_data_file, output_dir, ...). Nothing survey-specific is written in
@@ -98,7 +103,8 @@ load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.fr
   }
   path_in_survey = function(file) {
     # Relative paths are inside the survey folder; absolute paths are used as they are
-    if (grepl("^([A-Za-z]:)?[/\\\\]", file)) file else file.path(survey_dir, file)
+    file = path.expand(gsub("\\\\", "/", file))
+    if (grepl("^([A-Za-z]:)?/", file)) file else file.path(survey_dir, file)
   }
 
   # ---- survey and country --------------------------------------------------
@@ -155,21 +161,39 @@ load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.fr
   s$llm_max_retries = suppressWarnings(as.numeric(value("llm_max_retries", 5)))
   if (is.na(s$llm_max_retries)) problems = c(problems, "llm_max_retries: must be a number")
 
-  # ---- input files ---------------------------------------------------------
+  # ---- input and output folders ---------------------------------------------
+  folder_setting = function(key, default) {
+    v = as.character(value(key, ""))
+    if (length(v) != 1) {
+      problems <<- c(problems, paste0(key, ": must be one folder path in quotes"))
+      v = ""
+    }
+    path_in_survey(if (nzchar(trimws(v))) trimws(v) else default)
+  }
+  s$input_dir = folder_setting("input_dir", "data_input")
+  s$output_dir = folder_setting("output_dir", "outputs")
+
+  # ---- input files (found in input_dir by their names) ---------------------
   iso = s$country_ISO
-  input_file = function(key, default_name) {
-    name = as.character(value(key, ""))
-    if (!nzchar(name)) name = file.path("data_input", default_name)
-    path_in_survey(name)
+  s$input_data_file = file.path(s$input_dir, paste0(iso, "_data.xlsx"))
+  s$input_xls_form_file = file.path(s$input_dir, paste0(iso, "_xls_form.xlsx"))
+  s$input_matrix_file = file.path(s$input_dir, paste0(iso, "_input_matrix.xlsx"))
+  s$input_comparison_file = file.path(s$input_dir, paste0(iso, "_data_for_comparison.xlsx"))
+  if (!dir.exists(s$input_dir)) {
+    problems = c(problems, paste0("input_dir: folder not found: ", s$input_dir))
+  } else {
+    missing = c(s$input_data_file, s$input_xls_form_file, s$input_matrix_file)
+    missing = missing[!file.exists(missing)]
+    if (length(missing) > 0) {
+      problems = c(problems, paste0(
+        "input files not found in ", s$input_dir, ": ", paste(basename(missing), collapse = ", "),
+        " (the names must start with country_iso, '", iso, "')"))
+    }
+    if (!file.exists(s$input_comparison_file)) {
+      message("Note: ", basename(s$input_comparison_file), " is not in ", s$input_dir,
+              "; scripts 6 to 8 (comparison with ", s$previous_survey_year, ") need it.")
+    }
   }
-  s$input_data_file = input_file("data_file", paste0(iso, "_data.xlsx"))
-  s$input_xls_form_file = input_file("xls_form_file", paste0(iso, "_xls_form.xlsx"))
-  s$input_matrix_file = input_file("input_matrix_file", paste0(iso, "_input_matrix.xlsx"))
-  s$input_comparison_file = input_file("comparison_data_file", paste0(iso, "_data_for_comparison.xlsx"))
-  for (key in c("input_data_file", "input_xls_form_file", "input_matrix_file")) {
-    if (!file.exists(s[[key]])) problems = c(problems, paste0("input file not found: ", s[[key]]))
-  }
-  # The comparison data is only needed by scripts 6 to 8; they stop if it is missing
 
   # ---- CVD risk reference --------------------------------------------------
   if (!is.na(s$country_ISO)) {
@@ -189,16 +213,20 @@ load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.fr
   # ---- folders -------------------------------------------------------------
   # Forward slashes, also on Windows: some scripts build R code from these paths
   s$survey_dir = normalizePath(survey_dir, winslash = "/")
-  s$output_dir = file.path(s$survey_dir, "outputs")
-  s$temp_dir = file.path(s$survey_dir, "temp")
+  s$input_dir = normalizePath(s$input_dir, winslash = "/")
   for (d in file.path(s$output_dir, c("report sections", "comparative/temp_plots"))) {
     dir.create(d, recursive = TRUE, showWarnings = FALSE)
   }
+  if (!dir.exists(s$output_dir)) {
+    stop("output_dir: could not create the folder ", s$output_dir, call. = FALSE)
+  }
+  s$output_dir = normalizePath(s$output_dir, winslash = "/")
+  s$temp_dir = file.path(s$survey_dir, "temp")   # scratch files stay in the survey folder
   s$survey_name = survey
 
   for (name in names(s)) assign(name, s[[name]], envir = envir)
   message("Survey: ", survey, " (", s$country, ", ", s$country_ISO, ", ", s$survey_year, ")",
-          "\nInputs:  ", file.path(s$survey_dir, "data_input"),
+          "\nInputs:  ", s$input_dir,
           "\nOutputs: ", s$output_dir,
           if (isTRUE(s$use_llm)) "" else "\nLLM:     off (use_llm = FALSE): report text is placeholder text")
   invisible(s)

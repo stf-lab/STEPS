@@ -32,7 +32,9 @@ STEPS_data_analysis/
 The scripts hold no survey-specific settings. Each survey's settings, input
 files and outputs live together in its own folder under
 `STEPS_data_analysis/surveys/`: outputs go to `surveys/<survey>/outputs/` and
-intermediate files to `surveys/<survey>/temp/`.
+intermediate files to `surveys/<survey>/temp/`. To keep the input files or
+the outputs somewhere else (for example on OneDrive), set `input_dir` and
+`output_dir` in the survey's `survey_config.R`.
 
 Survey folders are listed in `.gitignore`, so your survey data and results
 are never uploaded to GitHub. The one exception is `surveys/EXAMPLE/`, the
@@ -59,9 +61,11 @@ folders, back them up yourself (for example to OneDrive).
 3. Create a folder for your survey: copy `STEPS_data_analysis/surveys/EXAMPLE`
    and rename the copy, for example `surveys/Moldova-2026`.
 
-4. Put the survey's files in its `data_input/` folder, replacing `ISO` in
-   each file name with the country's 3-letter ISO code (or set other file
-   names in `survey_config.R`):
+4. Put the survey's files in its `data_input/` folder (or in the folder you
+   set as `input_dir`), replacing `ISO` in each file name with the
+   `country_iso` code from `survey_config.R`. The scripts find the files by
+   these names; if a required one is missing, the main script stops at the
+   start and lists it:
 
    | File | Used by | Contents |
    |---|---|---|
@@ -84,7 +88,7 @@ folders, back them up yourself (for example to OneDrive).
    | `report_significance` | `"Yes"` or `"No"`: whether to report significance in comparisons |
    | `min_denominator` | Minimum unweighted denominator for an estimate (default 100) |
    | `vars_exempt_77_88` | Variables where 77 and 88 are real values, not missing codes |
-   | `data_file`, `xls_form_file`, `input_matrix_file`, `comparison_data_file` | Other input file names, if yours are not named `<ISO>_*.xlsx` |
+   | `input_dir`, `output_dir` | Where the input files are and where outputs go. `""` uses `data_input/` and `outputs/` in the survey folder; any other folder works, written with forward slashes (`"C:/Users/me/OneDrive/STEPS/data"`) |
    | `use_llm` | `TRUE` to draft report text with an LLM (needs an API key); `FALSE` writes placeholder text, so everything runs without a key. EXAMPLE has `FALSE`. |
    | `llm_provider`, `llm_model` | Which LLM drafts the text in steps 4 and 7: `"groq"` (default), `"openai"`, `"claude"`, `"gemini"` or `"openrouter"`, and which model (`""` = the provider's default; see step 6) |
    | `llm_max_retries` | How often to retry after rate limits or server errors (default 5) |
