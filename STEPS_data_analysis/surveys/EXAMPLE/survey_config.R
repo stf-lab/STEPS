@@ -39,13 +39,20 @@ row_stratifier_titles = c("Age group (years)")
 
 vars_exempt_77_88 = c()       # variables where 77/88 are real values, not missing codes
 
-# ---- Input files ----------------------------------------------------
-# Paths are relative to this survey folder. Leave "" to use the default
-# name shown on the right.
-data_file = ""                # data_input/<ISO>_data.xlsx
-xls_form_file = ""            # data_input/<ISO>_xls_form.xlsx
-input_matrix_file = ""        # data_input/<ISO>_input_matrix.xlsx
-comparison_data_file = ""     # data_input/<ISO>_data_for_comparison.xlsx (scripts 6 to 8)
+# ---- Input and output folders ---------------------------------------
+# "" uses the folders inside this survey folder (data_input and outputs).
+# Or give any other folder, e.g. on OneDrive. Use forward slashes:
+#   input_dir = "C:/Users/me/OneDrive/STEPS/Moldova-2026/data"
+# A path that does not start with a drive letter or / is taken as inside
+# this survey folder. The output folder is created if it does not exist.
+#
+# The input folder must hold these files, named after country_iso:
+#   <ISO>_data.xlsx                  survey dataset                (required)
+#   <ISO>_xls_form.xlsx              XLSForm questionnaire         (required)
+#   <ISO>_input_matrix.xlsx          indicator matrix              (required)
+#   <ISO>_data_for_comparison.xlsx   previous survey (only for scripts 6 to 8)
+input_dir = ""
+output_dir = ""
 
 # ---- LLM for draft report text (scripts 4 and 7) --------------------
 # use_llm = FALSE writes placeholder text instead of calling the LLM, so the
