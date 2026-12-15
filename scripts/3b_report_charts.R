@@ -60,11 +60,17 @@ rev_comp_indicator_results = rev_comp_indicator_results %>%
 # Chart settings
 # -----------------------------------------------------------
 
-figures_dir = file.path(output_dir, "figures")
-dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+# Each chart is saved twice: EMF (vector, used in the Word report) in
+# outputs/charts/emf/ and PNG (300 dpi, for slides, web, e-mail) in outputs/charts/png/
+charts_dir = file.path(output_dir, "charts")
+charts_emf_dir = file.path(charts_dir, "emf")
+charts_png_dir = file.path(charts_dir, "png")
+dir.create(charts_emf_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(charts_png_dir, showWarnings = FALSE, recursive = TRUE)
 
 # Remove charts from an earlier run, so numbering always starts clean
-unlink(list.files(figures_dir, pattern = "^(fig[0-9]+|overview)_.*\\.(emf|svg|png)$", full.names = TRUE))
+unlink(list.files(c(charts_emf_dir, charts_png_dir),
+                  pattern = "^(fig[0-9]+|overview)_.*\\.(emf|png)$", full.names = TRUE))
 
 chart_width_cm = 16      # fits the report page width (A4, 2.54 cm margins)
 
@@ -94,9 +100,12 @@ chart_theme = theme_void(base_size = 9) +
         plot.margin = margin(4, 4, 4, 4))
 
 # Save a chart as EMF (vector) with a transparent background
-save_emf = function(file, p, height_cm) {
-  ggsave(file, p, device = devEMF::emf, width = chart_width_cm, height = height_cm,
-         units = "cm", bg = "transparent")
+# Save one chart as EMF and PNG, both with a transparent background
+save_chart = function(file_stub, p, height_cm) {
+  ggsave(file.path(charts_emf_dir, paste0(file_stub, ".emf")), p, device = devEMF::emf,
+         width = chart_width_cm, height = height_cm, units = "cm", bg = "transparent")
+  ggsave(file.path(charts_png_dir, paste0(file_stub, ".png")), p, device = "png",
+         width = chart_width_cm, height = height_cm, units = "cm", dpi = 300, bg = "transparent")
 }
 
 # -----------------------------------------------------------
@@ -195,7 +204,7 @@ make_group_bars = function(dat, is_percent, show_axis_title = TRUE) {
           axis.title.y = element_text(colour = colour_muted),
           # Panel name ("Age group (years)") under the group labels, like an axis title
           strip.placement = "outside",
-          strip.text = element_text(size = 9, colour = colour_text, margin = margin(4, 0, 0, 0)),
+          strip.text = element_text(size = 9, colour = colour_text, margin = margin(4, 0, 3, 0)),
           panel.spacing.x = unit(1.5, "lines"),
           plot.background = transparent, panel.background = transparent,
           plot.margin = margin(6, 4, 4, 4))
@@ -302,7 +311,7 @@ add_panels = function(dat) {
   dat
 }
 
-# Save one figure as SVG and PNG and return its row for the figure list
+# Save one figure as EMF and PNG and return its row for the figure list
 fig_rows = list()
 fig_no = 0
 overview_rows = list()
@@ -310,7 +319,7 @@ overview_rows = list()
 save_figure = function(p, height_cm, title, subtitle, sec, sub, shows, key_values) {
   fig_no <<- fig_no + 1
   file_stub = sprintf("fig%02d_%s", fig_no, fig_slug(title))
-  save_emf(file.path(figures_dir, paste0(file_stub, ".emf")), p, height_cm)
+  save_chart(file_stub, p, height_cm)
   fig_rows[[fig_no]] <<- data.frame(
     figure_no = fig_no, section_title = sec, sub_section_text = sub,
     title = title, subtitle = subtitle, shows = shows, key_values = key_values,
@@ -458,8 +467,7 @@ overview = do.call(rbind, overview_rows)
 if (!is.null(overview) && nrow(overview) > 0) {
   overview = overview[!is.na(overview$estimate), ]
   overview_height = 2.2 + 0.9 * nrow(overview)
-  save_emf(file.path(figures_dir, "overview_selected_risk_factors.emf"), make_overview(overview),
-           overview_height)
+  save_chart("overview_selected_risk_factors", make_overview(overview), overview_height)
 }
 
-message(nrow(report_figures), " charts saved in ", normalizePath(figures_dir))
+message(nrow(report_figures), " charts saved in ", normalizePath(charts_dir), " (emf/ and png/)")

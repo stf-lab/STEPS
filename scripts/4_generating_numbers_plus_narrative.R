@@ -393,7 +393,7 @@ for(i in unique(reporting_matrix$section_title))
       fig_height = fig_width * sub_figures$height_cm[f] / sub_figures$width_cm[f]
 
       sec_doc = sec_doc %>%
-        body_add_fpar(fpar(external_img(file.path(figures_dir, sub_figures$emf_file[f]),
+        body_add_fpar(fpar(external_img(file.path(output_dir, "charts", "emf", sub_figures$emf_file[f]),
                                         width = fig_width, height = fig_height),
                            fp_p = fp_par(text.align = "center", padding.top = 6))) %>%
         body_add_fpar(fpar(ftext(paste0(translated_figure_label, " ", sub_figures$figure_no[f], ". "),

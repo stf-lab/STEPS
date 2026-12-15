@@ -21,7 +21,7 @@ STEPS_data_analysis/
       survey_config.R           The survey's settings: country, ISO code, years ...
       data_input/               The survey's input files (small synthetic demo data)
       outputs/                  Created on first run: final outputs only (data book, fact sheet,
-                                report, infographic workbook) plus figures/ and infographics/
+                                report, infographic workbook) plus charts/ and infographics/
       temp/                     Created on first run: intermediate files (emptied each run)
   scripts/
     0_main script.R             Entry point: picks a survey, then runs steps 1 to 8
@@ -158,7 +158,7 @@ loads the packages and then sources each step in order:
 | 1b | `1b_data_processing_script.R` | Cleans the survey data, applies labels, checks weights, builds the analysis dataset | required |
 | 2 | `2_databook_generation.R` | Data book (Word) with a table per indicator | 1a, 1b |
 | 3 | `3_factsheet_generation.R` | Fact sheet (Word) | 1a, 1b |
-| 3b | `3b_report_charts.R` | Numbered charts (Figure 1, 2, ...) of the key fact sheet indicators, as EMF, in `outputs/figures/` | 1a, 1b |
+| 3b | `3b_report_charts.R` | Numbered charts (Figure 1, 2, ...) of the key fact sheet indicators, as EMF and PNG, in `outputs/charts/` | 1a, 1b |
 | 5 | `5_generating_data_for_infographics.R` | Excel data for the infographics, and each infographic as an A4 page in `outputs/infographics/` (needs Excel on Windows) | 1a, 1b |
 | 4 | `4_generating_numbers_plus_narrative.R` | Report numbers plus a draft narrative per section (uses the LLM), with the charts placed under the text that cites them and an infographic page at the start of each section | 1a, 1b, API key; uses 3b and 5 |
 | 6 | `6_comparative_data_and_matrix_processing.R` | Processes the previous survey and builds comparison matrices | 1a, 1b, comparison data |
@@ -184,7 +184,8 @@ carry a timestamp, so earlier runs are kept; comparative report sections go to
 
 - **Charts (step 3b).** Charts of the key fact sheet indicators (the rows of
   the input matrix that have a `factsheet_desc`), numbered in report order:
-  `outputs/figures/fig01_currently_smoke_tobacco.emf` and so on. A single
+  `outputs/charts/emf/fig01_currently_smoke_tobacco.emf` and so on, with the
+  same charts as PNG (300 dpi) in `outputs/charts/png/` for slides or e-mail. A single
   prevalence gets doughnuts for both sexes, men and women (95% CI under
   each) and bars with 95% CI by age group; an indicator with categories
   (BMI classes, smoking status) gets a segmented doughnut; diagnosed / on
