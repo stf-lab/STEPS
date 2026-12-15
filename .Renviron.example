@@ -1,6 +1,11 @@
-# Copy this file to .Renviron (in the same folder), put your key in, and restart R.
-# .Renviron is listed in .gitignore, so your key is never committed.
-#
-# Key for the LLM provider set by llm_provider in "0_main script.R"
-# (Groq keys: https://console.groq.com/keys)
-LLM_API_KEY=your-key-here
+# API key for the LLM that drafts report text (scripts 4 and 7).
+# The main script copies this file to .Renviron (ignored by git) on its first run.
+# In .Renviron, paste the key of the llm_provider set in your survey's
+# survey_config.R after LLM_API_KEY=, save, and restart R. Never put a real key here.
+# Get keys at:
+#   Groq:       https://console.groq.com/keys
+#   OpenAI:     https://platform.openai.com/api-keys
+#   Claude:     https://platform.claude.com/settings/keys
+#   Gemini:     https://aistudio.google.com/apikey
+#   OpenRouter: https://openrouter.ai/settings/keys
+LLM_API_KEY=
