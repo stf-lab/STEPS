@@ -16,17 +16,29 @@ full user guide is in
 ```
 STEPS.Rproj                     RStudio project file
 STEPS_data_analysis/
-  data_input/                   Survey data and indicator matrix (ISO_* placeholders)
+  surveys/                      One folder per survey (only EXAMPLE is in git)
+    EXAMPLE/
+      survey_config.R           The survey's settings: country, ISO code, years ...
+      data_input/               The survey's input files (small synthetic demo data)
+      outputs/                  Created on first run: data book, fact sheet ...
   scripts/
-    0_main script.R             Entry point: settings, then runs steps 1 to 8
+    0_main script.R             Entry point: picks a survey, then runs steps 1 to 8
     1a ... 8_*.R                Pipeline steps (see below)
     functions/                  Shared helpers, table formatting, CVD risk reference data
   templates/                    Word and Excel templates used for the outputs
   API comparisons ppt/          Slides comparing LLM API options
 ```
 
-Outputs are written to `STEPS_data_analysis/outputs/` (created on first run),
-and intermediate files to `STEPS_data_analysis/temp/`.
+The scripts hold no survey-specific settings. Each survey's settings, input
+files and outputs live together in its own folder under
+`STEPS_data_analysis/surveys/`: outputs go to `surveys/<survey>/outputs/` and
+intermediate files to `surveys/<survey>/temp/`.
+
+Survey folders are listed in `.gitignore`, so your survey data and results
+are never uploaded to GitHub. The one exception is `surveys/EXAMPLE/`, the
+demo survey, which stays in the repository as a template (its `outputs/` and
+`temp/` are still ignored). Because git does not keep your own survey
+folders, back them up yourself (for example to OneDrive).
 
 ## Setup
 
@@ -40,12 +52,17 @@ and intermediate files to `STEPS_data_analysis/temp/`.
      "officer", "flextable", "readxl", "writexl", "purrr", "stringr", "httr",
      "jsonlite", "openxlsx", "tidyverse", "survey", "haven",
      "polyglotr", "magrittr", "knitr", "docxtractr", "future.apply", "future",
-     "patchwork", "rstudioapi"
+     "patchwork", "rstudioapi", "devEMF", "pdftools", "magick"
    ))
    ```
 
-3. Put your survey files in `STEPS_data_analysis/data_input/`, replacing
-   `ISO` in each file name with your country's 3-letter ISO code:
+3. Create a folder for your survey: copy `STEPS_data_analysis/surveys/EXAMPLE`
+   and rename the copy, for example `surveys/Country-2026`.
+
+4. Put the survey's files in its `data_input/` folder, replacing `ISO` in each file name with the
+   `country_iso` code from `survey_config.R`. The scripts find the files by
+   these names; if a required one is missing, the main script stops at the
+   start and lists it:
 
    | File | Used by | Contents |
    |---|---|---|
@@ -54,32 +71,81 @@ and intermediate files to `STEPS_data_analysis/temp/`.
    | `ISO_input_matrix.xlsx` | 1a onwards | Indicator matrix (`indicators` sheet) |
    | `ISO_data_for_comparison.xlsx` | 6 | Previous survey round, only for comparative outputs |
 
-4. Open `STEPS.Rproj`, then open `STEPS_data_analysis/scripts/0_main script.R`
-   and edit the settings at the top:
+5. Edit the survey's `survey_config.R` in RStudio. It is a short R file that
+   only sets values, and each setting is explained in it:
 
    | Setting | Meaning |
    |---|---|
-   | `country_ISO` | 3-letter ISO code; must match the input file names. The script stops if left as `"ISO"`. |
-   | `CVD_ISO` | Country used for the CVD risk charts (normally the same as `country_ISO`) |
+   | `country_iso` | 3-letter ISO code; must match the input file names |
+   | `cvd_iso` | Country used for the CVD risk charts; leave `""` to use `country_iso` |
    | `country`, `survey_year`, `previous_survey_year` | Used in titles and the comparative analysis |
-   | `language` | Output language: English, French, Arabic, Spanish, Russian or other |
-   | `demog_section_header` | Name of the demographics section, as written in the matrix |
-   | `col_strat_variable`, `row_strat_variables`, `row_strat_variable_titles` | Table stratifiers (default: sex by age group) |
-   | `report_signf` | Whether to report significance in comparisons |
-   | `denom_limit` | Minimum unweighted denominator for an estimate (default 100) |
-   | `llm_provider`, `llm_base_url`, `llm_model`, `llm_max_retries` | LLM settings for steps 4 and 7 (Groq by default, or OpenAI or any OpenAI-compatible endpoint) |
+   | `language` | Output language: english, french, arabic, spanish, russian or other |
+   | `demographics_section_header` | Name of the demographics section, as written in the matrix |
+   | `column_stratifier`, `row_stratifiers`, `row_stratifier_titles` | Table stratifiers (default: sex by age group) |
+   | `report_significance` | `"Yes"` or `"No"`: whether to report significance in comparisons |
+   | `min_denominator` | Minimum unweighted denominator for an estimate (default 100) |
+   | `vars_exempt_77_88` | Variables where 77 and 88 are real values, not missing codes |
+   | `use_llm` | `TRUE` to draft report text with an LLM (needs an API key); `FALSE` writes placeholder text, so everything runs without a key. EXAMPLE has `FALSE`. |
+   | `llm_provider`, `llm_model` | Which LLM drafts the text in steps 4 and 7: `"groq"` (default), `"openai"`, `"claude"`, `"gemini"` or `"openrouter"`, and which model (`""` = the provider's default; see step 6) |
+   | `llm_max_retries` | How often to retry after rate limits or server errors (default 5) |
 
-5. Only for the LLM-drafted narrative in steps 4 and 7: copy `.Renviron.example`
-   to `.Renviron` next to `STEPS.Rproj` and put your key in it as
-   `LLM_API_KEY=...` (Groq keys: <https://console.groq.com/keys>). The main
-   script reads it at start-up, and `.Renviron` is ignored by git, so never
-   paste the key into the scripts.
+   If a setting is missing or wrong, the main script stops at the start and
+   lists what to fix.
+
+6. Only for the LLM-drafted narrative in steps 4 and 7 (`use_llm = TRUE`):
+   choose the provider and model in your survey's `survey_config.R`. One
+   example per provider (pick one pair):
+
+   ```r
+   llm_provider = "groq";       llm_model = "openai/gpt-oss-120b"
+   llm_provider = "openai";     llm_model = "gpt-6.2-sol"
+   llm_provider = "claude";     llm_model = "claude-opus-5-5"
+   llm_provider = "gemini";     llm_model = "gemini-4-hydrogen"
+   llm_provider = "openrouter"; llm_model = "anthropic/claude-sonnet-5-5"
+   ```
+
+   With `llm_model = ""` each provider uses its default: the models above,
+   except OpenRouter, whose default is `openai/gpt-oss-120b` (all current in
+   December 2026). The script prints the provider and model it uses.
+   [OpenRouter](https://openrouter.ai/models) is one account and one key for
+   models from many companies: set `llm_model` to any model name from its
+   list. Providers retire models over time; if a call fails because the
+   model is not found, pick a current one from
+   [Groq](https://console.groq.com/docs/models),
+   [OpenAI](https://developers.openai.com/api/docs/models),
+   [Claude](https://platform.claude.com/docs/en/about-claude/models/overview),
+   [Gemini](https://ai.google.dev/gemini-api/docs/models) or
+   [OpenRouter](https://openrouter.ai/models).
+
+   Then put your API key in the file `.Renviron` in the project folder (next
+   to `STEPS.Rproj`). `.Renviron` is a plain text file that R reads when it
+   starts, to set values such as passwords and keys outside your scripts.
+   The main script creates it the first time it runs, as a copy of
+   `.Renviron.example` (kept in the repository), with one empty line:
+
+   ```
+   LLM_API_KEY=
+   ```
+
+   Open it in RStudio (Files pane; turn on **Show Hidden Files** if you don't
+   see it), paste the key of the provider set in `survey_config.R` after the
+   `=`, save, and restart R (**Session > Restart R**). When you switch
+   provider, replace the key. `LLM_API_KEY` is the only key setting. Get keys at
+   [Groq](https://console.groq.com/keys),
+   [OpenAI](https://platform.openai.com/api-keys),
+   [Claude](https://platform.claude.com/settings/keys),
+   [Gemini](https://aistudio.google.com/apikey) or
+   [OpenRouter](https://openrouter.ai/settings/keys).
+   Git ignores `.Renviron`, so your keys are never uploaded. Never put a key
+   in a script or in `survey_config.R`.
 
 ## Running the analysis
 
-Run `0_main script.R` from top to bottom (in RStudio, **Source**). It sets the
-working directory to `STEPS_data_analysis/`, creates `outputs/`, loads the
-packages and then sources each step in order:
+Open `STEPS.Rproj`, then open `STEPS_data_analysis/scripts/0_main script.R`
+and run it from top to bottom (in RStudio, **Source**). It asks which survey
+folder to analyse (to skip the question, write the folder name in
+`survey_folder = ""` near the top), reads that survey's `survey_config.R`,
+loads the packages and then sources each step in order:
 
 | Step | Script | What it does | Needs |
 |---|---|---|---|
@@ -87,29 +153,63 @@ packages and then sources each step in order:
 | 1b | `1b_data_processing_script.R` | Cleans the survey data, applies labels, checks weights, builds the analysis dataset | required |
 | 2 | `2_databook_generation.R` | Data book (Word) with a table per indicator | 1a, 1b |
 | 3 | `3_factsheet_generation.R` | Fact sheet (Word) | 1a, 1b |
-| 4 | `4_generating_numbers_plus_narrative.R` | Report numbers plus a draft narrative per section (uses the LLM) | 1a, 1b, API key |
-| 5 | `5_generating_data_for_infographics.R` | Excel data for the infographic charts | 1a, 1b |
+| 3b | `3b_report_charts.R` | Numbered charts (Figure 1, 2, ...) of the key fact sheet indicators, as EMF, in `outputs/figures/` | 1a, 1b |
+| 5 | `5_generating_data_for_infographics.R` | Excel data for the infographics, and each infographic as an A4 page in `outputs/infographics/` (needs Excel on Windows) | 1a, 1b |
+| 4 | `4_generating_numbers_plus_narrative.R` | Report numbers plus a draft narrative per section (uses the LLM), with the charts placed under the text that cites them and an infographic page at the start of each section | 1a, 1b, API key; uses 3b and 5 |
 | 6 | `6_comparative_data_and_matrix_processing.R` | Processes the previous survey and builds comparison matrices | 1a, 1b, comparison data |
 | 7 | `7_comparative_analysis.R` | Comparative report sections (uses the LLM) | 6, API key |
 | 8 | `8_comparative_factsheet.R` | Comparative fact sheet (Word) | 6 |
 
-Steps 1a and 1b must always run first. Steps 2 to 5 are independent of each
-other, as are 7 and 8 once 6 has run. To produce only some outputs, comment out
+Steps 1a and 1b must always run first. Steps 2, 3, 3b and 5 are independent
+of each other; step 4 runs after 3b and 5 because it puts their charts and
+infographic pages into the report (it runs 3b itself if needed), as are 7 and 8 once 6 has run. To produce only some outputs, comment out
 the `source(...)` lines you don't need in the main script. Without a previous
-survey, comment out steps 6 to 8; without an API key, comment out 4 and 7.
+survey, comment out steps 6 to 8; without an API key, set `use_llm = FALSE`
+in `survey_config.R` and steps 4 and 7 write placeholder text.
 
 Output file names start with `<ISO>-<survey_year>`. Most Word outputs also
 carry a timestamp, so earlier runs are kept; comparative report sections go to
-`outputs/comparative/`.
+`surveys/<survey>/outputs/comparative/`. The infographic data
+(`data_fromR.xlsx`) is written to the survey's `outputs/` too, so the files in
+`templates/` are never changed by a run.
+
+### Charts and infographics in the report
+
+- **Charts (step 3b).** Charts of the key fact sheet indicators (the rows of
+  the input matrix that have a `factsheet_desc`), numbered in report order:
+  `outputs/figures/fig01_currently_smoke_tobacco.emf` and so on. A single
+  prevalence gets doughnuts for both sexes, men and women (95% CI under
+  each) and bars with 95% CI by age group; an indicator with categories
+  (BMI classes, smoking status) gets a segmented doughnut; diagnosed / on
+  treatment / controlled among people with a condition becomes one care
+  cascade. `overview_selected_risk_factors.emf` (not numbered, not in the
+  report) shows all of them for both sexes. Charts are EMF (vector, transparent
+  background): they go into the Word report as they are, stay sharp when
+  printed, and can be ungrouped and edited in Word or PowerPoint.
+  `figure_list.csv` lists each figure's number, title and values.
+- **The AI cites the figures.** Step 4 gives the LLM the list of figures for
+  each part of the report (number, title, values) and asks it to refer to
+  them as "Figure N". Each figure is placed under that text with the caption
+  "Figure N. Title".
+- **Infographic pages (step 5).** After filling `data_fromR.xlsx`, step 5
+  asks Excel to print each sheet of the infographic workbook (Tobacco,
+  Alcohol Use, Diet ...) to one A4 page with no margins
+  (`outputs/infographics/NN_<sheet>.pdf` and `.png`). Step 4 then starts the
+  matching report section with that page, as a separate full A4 page without
+  page number. This needs Microsoft Excel on Windows; without it the report
+  is made without infographic pages. To change an infographic's design, edit
+  `templates/infographic charts.xlsx`. Which sheet goes with which section is
+  set in `infographic_sections` in step 5.
 
 ## Smoke test
 
-`STEPS_data_analysis/tests/smoke/run_smoke_test.R` runs every step on a small
-synthetic dataset, with the LLM calls stubbed out, and checks that each step
-writes its outputs. GitHub Actions runs it on every push. To run it yourself:
+`STEPS_data_analysis/tests/smoke/run_smoke_test.R` runs `0_main script.R` on
+the EXAMPLE survey in a fresh R process, with the LLM switched off, and checks
+that every step wrote its output. GitHub Actions runs it on every push. To run
+it yourself, open that file in RStudio and press Source, or in the R console:
 
 ```
-Rscript STEPS_data_analysis/tests/smoke/run_smoke_test.R
+source("STEPS_data_analysis/tests/smoke/run_smoke_test.R")
 ```
 
-See `STEPS_data_analysis/tests/smoke/README.md` for options.
+See `STEPS_data_analysis/tests/smoke/README.md` for details.
