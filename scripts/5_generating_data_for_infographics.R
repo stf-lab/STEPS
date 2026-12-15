@@ -136,7 +136,9 @@ file.copy(
 # refreshes it from data_fromR.xlsx, and prints each risk-factor sheet to
 # one A4 page (PDF, no margins). Each PDF is then turned into a PNG that
 # script 4 puts in the report as a full page at the start of the matching
-# section. Files: outputs/infographics/NN_<sheet>.pdf and .png
+# section. Files: outputs/infographics/NN_<sheet>.png (the A4 pictures)
+# and temp/infographics_pdf/NN_<sheet>.pdf (Excel's print, an intermediate
+# step)
 #
 # Needs Windows with Microsoft Excel. Without Excel this part is skipped
 # and the report is made without infographic pages.
@@ -160,5 +162,6 @@ infographic_pages = export_infographic_pages(
   workbook   = paste0(output_dir, '/', country_ISO, '-', survey_year, '-infographic charts.xlsx'),
   data_file  = save_file,
   sheets     = infographic_sections,
-  output_dir = file.path(output_dir, "infographics")
+  output_dir = file.path(output_dir, "infographics"),
+  pdf_dir    = file.path(temp_dir, "infographics_pdf")
 )

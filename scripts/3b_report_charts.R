@@ -14,7 +14,7 @@
 # Plus one overview chart (not numbered, not in the report):
 #   overview_selected_risk_factors.emf, both sexes, one bar per risk factor
 #
-# Output, in the survey's outputs/figures folder:
+# Output, in the survey's outputs/figures folder (the list in temp/):
 #   figNN_<indicator>.emf   the chart as EMF (vector, transparent background):
 #                           sharp at any size, goes straight into the Word
 #                           report, and can be ungrouped and edited in Word or
@@ -450,7 +450,8 @@ if (is.null(report_figures)) {
                               subtitle = character(0), shows = character(0),
                               key_values = character(0), emf_file = character(0), width_cm = numeric(0), height_cm = numeric(0))
 }
-write.csv(report_figures, file.path(figures_dir, "figure_list.csv"), row.names = FALSE,
+# The figure list is a working file for script 4, so it goes to temp/
+write.csv(report_figures, file.path(temp_dir, "figure_list.csv"), row.names = FALSE,
           fileEncoding = "UTF-8")
 
 overview = do.call(rbind, overview_rows)

@@ -77,8 +77,6 @@ local({
     "2 databook"                  = "_Databook_.*\\.docx$",
     "3 fact sheet"                = "_Fact_Sheet_.*\\.docx$",
     "3b report charts (emf)"      = "^figures/fig01_.*\\.emf$",
-    "3b figure list"              = "^figures/figure_list\\.csv$",
-    "4 report sections"           = "^report sections/1_section_file\\.docx$",
     "4 combined report"           = "_Combined_Narrative_Report_.*\\.docx$",
     "5 infographic data"          = "^data_fromR\\.xlsx$",
     "5 infographic charts"        = "-infographic charts\\.xlsx$",

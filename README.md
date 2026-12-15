@@ -20,7 +20,9 @@ STEPS_data_analysis/
     EXAMPLE/
       survey_config.R           The survey's settings: country, ISO code, years ...
       data_input/               The survey's input files (small synthetic demo data)
-      outputs/                  Created on first run: data book, fact sheet ...
+      outputs/                  Created on first run: final outputs only (data book, fact sheet,
+                                report, infographic workbook) plus figures/ and infographics/
+      temp/                     Created on first run: intermediate files (emptied each run)
   scripts/
     0_main script.R             Entry point: picks a survey, then runs steps 1 to 8
     1a ... 8_*.R                Pipeline steps (see below)
@@ -31,8 +33,10 @@ STEPS_data_analysis/
 
 The scripts hold no survey-specific settings. Each survey's settings, input
 files and outputs live together in its own folder under
-`STEPS_data_analysis/surveys/`: outputs go to `surveys/<survey>/outputs/` and
-intermediate files to `surveys/<survey>/temp/`.
+`surveys/`: final outputs go to `surveys/<survey>/outputs/` and every
+intermediate file (databook parts, report section files, the figure list,
+infographic PDFs, comparison chart pictures) to `surveys/<survey>/temp/`,
+which step 1b empties at the start of each run.
 
 Survey folders are listed in `.gitignore`, so your survey data and results
 are never uploaded to GitHub. The one exception is `surveys/EXAMPLE/`, the
@@ -69,7 +73,7 @@ folders, back them up yourself (for example to OneDrive).
    | `ISO_data.xlsx` | 1b | Current survey dataset |
    | `ISO_xls_form.xlsx` | 1b | XLSForm questionnaire (labels and choices) |
    | `ISO_input_matrix.xlsx` | 1a onwards | Indicator matrix (`indicators` sheet) |
-   | `ISO_data_for_comparison.xlsx` | 6 | Previous survey round, only for comparative outputs |
+   | `ISO_data_for_comparison.xlsx` | 6 | Previous survey round (optional). Steps 6 to 8 run only when this file is there; another name can be set in `comparison_file` |
 
 5. Edit the survey's `survey_config.R` in RStudio. It is a short R file that
    only sets values, and each setting is explained in it:
@@ -78,7 +82,8 @@ folders, back them up yourself (for example to OneDrive).
    |---|---|
    | `country_iso` | 3-letter ISO code; must match the input file names |
    | `cvd_iso` | Country used for the CVD risk charts; leave `""` to use `country_iso` |
-   | `country`, `survey_year`, `previous_survey_year` | Used in titles and the comparative analysis |
+   | `country`, `survey_year`, `previous_survey_year` | Used in titles and the comparative analysis (`previous_survey_year` = year of the comparison data) |
+   | `comparison_file` | `""` = the standard name `<ISO>_data_for_comparison.xlsx` in `data_input/`; or another file name. Without that file, steps 6 to 8 are skipped |
    | `language` | Output language: english, french, arabic, spanish, russian or other |
    | `demographics_section_header` | Name of the demographics section, as written in the matrix |
    | `column_stratifier`, `row_stratifiers`, `row_stratifier_titles` | Table stratifiers (default: sex by age group) |
@@ -163,9 +168,11 @@ loads the packages and then sources each step in order:
 Steps 1a and 1b must always run first. Steps 2, 3, 3b and 5 are independent
 of each other; step 4 runs after 3b and 5 because it puts their charts and
 infographic pages into the report (it runs 3b itself if needed), as are 7 and 8 once 6 has run. To produce only some outputs, comment out
-the `source(...)` lines you don't need in the main script. Without a previous
-survey, comment out steps 6 to 8; without an API key, set `use_llm = FALSE`
-in `survey_config.R` and steps 4 and 7 write placeholder text.
+the `source(...)` lines you don't need in the main script. Steps 6 to 8 run
+only when the previous survey's data is in `data_input/` (see
+`comparison_file`); without it the main script prints a message and skips
+them. Without an API key, set `use_llm = FALSE` in `survey_config.R` and
+steps 4 and 7 write placeholder text.
 
 Output file names start with `<ISO>-<survey_year>`. Most Word outputs also
 carry a timestamp, so earlier runs are kept; comparative report sections go to
@@ -186,7 +193,7 @@ carry a timestamp, so earlier runs are kept; comparative report sections go to
   report) shows all of them for both sexes. Charts are EMF (vector, transparent
   background): they go into the Word report as they are, stay sharp when
   printed, and can be ungrouped and edited in Word or PowerPoint.
-  `figure_list.csv` lists each figure's number, title and values.
+  `temp/figure_list.csv` lists each figure's number, title and values.
 - **The AI cites the figures.** Step 4 gives the LLM the list of figures for
   each part of the report (number, title, values) and asks it to refer to
   them as "Figure N". Each figure is placed under that text with the caption
@@ -194,7 +201,8 @@ carry a timestamp, so earlier runs are kept; comparative report sections go to
 - **Infographic pages (step 5).** After filling `data_fromR.xlsx`, step 5
   asks Excel to print each sheet of the infographic workbook (Tobacco,
   Alcohol Use, Diet ...) to one A4 page with no margins
-  (`outputs/infographics/NN_<sheet>.pdf` and `.png`). Step 4 then starts the
+  (`outputs/infographics/NN_<sheet>.png`; Excel's PDFs stay in
+  `temp/infographics_pdf/`). Step 4 then starts the
   matching report section with that page, as a separate full A4 page without
   page number. This needs Microsoft Excel on Windows; without it the report
   is made without infographic pages. To change an infographic's design, edit

@@ -18,11 +18,13 @@ if (!exists("rev_comp_indicator_results") || !exists("report_figures")) {
 if (!exists("infographic_pages")) infographic_pages = NULL
 
 # -----------------------------------------------------------
-# Cleaning the output directory before generating new sections
+# Cleaning the report sections folder before generating new sections
 # -----------------------------------------------------------
 
-# Path to the folder where section outputs will be saved
-folder_path = file.path(output_dir, "report sections")
+# Path to the folder where the section files are saved. They are only
+# building blocks of the combined report, so they go to temp/, not outputs/
+folder_path = file.path(temp_dir, "report sections")
+dir.create(folder_path, showWarnings = FALSE, recursive = TRUE)
 
 # List all existing files and subfolders
 contents = list.files(folder_path, full.names = TRUE)
@@ -408,7 +410,7 @@ for(i in unique(reporting_matrix$section_title))
   
   # Save section document
   sec_doc = fix_picture_sizes(sec_doc)
-  print(sec_doc,target=paste0(output_dir,'/report sections/',sect_no,'_section_file.docx')) 
+  print(sec_doc,target=file.path(folder_path, paste0(sect_no,'_section_file.docx')))
   
   sect_no=sect_no+1
   
@@ -419,9 +421,8 @@ for(i in unique(reporting_matrix$section_title))
 #####
 ## Combine all section reports into one document
 
-all_section_reports = eval(parse(text = paste0('c(',paste0('"', output_dir, '/report sections/',
-                                                           1:length(unique(reporting_matrix$section_title)),
-                                                           '_section_file.docx"',collapse = ','),')')))
+all_section_reports = file.path(folder_path, paste0(seq_along(unique(reporting_matrix$section_title)),
+                                                   '_section_file.docx'))
 
 ###
 combined_report = officer::read_docx('templates/section_template.docx')
@@ -448,7 +449,7 @@ for(k in seq_along(all_section_reports)) {
   xml2::xml_remove(xml2::xml_find_all(docx_body_xml(section_copy),
                                       "//w:sectPr/w:footerReference | //w:sectPr/w:headerReference",
                                       c(w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main")))
-  section_copy_file = tempfile(fileext = ".docx")
+  section_copy_file = file.path(folder_path, paste0(k, "_section_copy.docx"))
   print(section_copy, target = section_copy_file)
 
   combined_report = combined_report %>%

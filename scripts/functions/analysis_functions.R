@@ -3112,12 +3112,13 @@ comp_factsheet_formatting = function(fct_table = factsheet_table, fact_label = o
 
 # -----------------------------------------------------------
 # Function: export_infographic_pages
-# Uses Excel (Windows) to print each infographic sheet to one A4 PDF page,
-# then turns each PDF into a full-page A4 PNG (200 dpi) for the Word report.
+# Uses Excel (Windows) to print each infographic sheet to one A4 PDF page
+# (in pdf_dir, an intermediate folder), then turns each PDF into a full-page
+# A4 PNG (200 dpi) in output_dir for the Word report.
 # Returns a data frame (sheet, section_pattern, pdf, png), or NULL when
 # Excel is not available.
 # -----------------------------------------------------------
-export_infographic_pages = function(workbook, data_file, sheets, output_dir) {
+export_infographic_pages = function(workbook, data_file, sheets, output_dir, pdf_dir = output_dir) {
 
   if (.Platform$OS.type != "windows") {
     message("Infographic pages skipped: they need Microsoft Excel on Windows.")
@@ -3129,7 +3130,8 @@ export_infographic_pages = function(workbook, data_file, sheets, output_dir) {
   }
 
   dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
-  unlink(list.files(output_dir, pattern = "\\.(pdf|png)$", full.names = TRUE))
+  dir.create(pdf_dir, showWarnings = FALSE, recursive = TRUE)
+  unlink(list.files(c(output_dir, pdf_dir), pattern = "\\.(pdf|png)$", full.names = TRUE))
 
   # PowerShell script that drives Excel
   ps_file = tempfile(fileext = ".ps1")
@@ -3198,7 +3200,7 @@ export_infographic_pages = function(workbook, data_file, sheets, output_dir) {
   out = suppressWarnings(system2("powershell",
     c("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", shQuote(win_path(ps_file)),
       "-Workbook", shQuote(win_path(workbook)), "-DataFile", shQuote(win_path(data_file)),
-      "-OutDir", shQuote(win_path(output_dir)), "-Sheets", shQuote(paste(sheets$sheet, collapse = "|"))),
+      "-OutDir", shQuote(win_path(pdf_dir)), "-Sheets", shQuote(paste(sheets$sheet, collapse = "|"))),
     stdout = TRUE, stderr = TRUE))
   unlink(ps_file)
 
@@ -3224,7 +3226,7 @@ export_infographic_pages = function(workbook, data_file, sheets, output_dir) {
   # pixels at 200 dpi): cut the white border around the infographic, enlarge
   # it until it touches the page edges (no stretching), and fill what is
   # left with the infographic's own background colour
-  pages$png = sub("\\.pdf$", ".png", pages$pdf)
+  pages$png = file.path(output_dir, sub("\\.pdf$", ".png", basename(pages$pdf)))
   for (r in seq_len(nrow(pages))) {
     page = pdftools::pdf_render_page(pages$pdf[r], page = 1, dpi = 300)
     img = magick::image_trim(magick::image_read(page), fuzz = 4)

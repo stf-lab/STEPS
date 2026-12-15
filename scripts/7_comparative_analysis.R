@@ -44,14 +44,21 @@ comp_indicator_results = comp_indicator_results %>%
 # Remove any previously generated comparative reports.
 # This ensures the output directory contains only newly
 # generated factsheets.
+comparative_dir = file.path(output_dir, "comparative")
 unlink(
   list.files(
-    paste0(output_dir,'/comparative'),
+    comparative_dir,
     full.names = TRUE,
     recursive = TRUE
   ),
   recursive = TRUE
 )
+dir.create(comparative_dir, showWarnings = FALSE, recursive = TRUE)
+
+# Chart pictures are only needed while building each section file,
+# so they go to the temp folder
+comparative_plots_dir = file.path(temp_dir, "comparative_plots")
+dir.create(comparative_plots_dir, showWarnings = FALSE, recursive = TRUE)
 
 
 ############################################################
@@ -497,11 +504,9 @@ for(i in unique(comp_indicator_results$section_title))
       )
     )
     
-    chart_path = paste0(
-      output_dir,
-      "/comparative/temp_plots/charts_group_",
-      m,
-      ".png"
+    chart_path = file.path(
+      comparative_plots_dir,
+      paste0("charts_group_", m, ".png")
     )
     
     ggsave(
@@ -525,7 +530,7 @@ for(i in unique(comp_indicator_results$section_title))
   
   unlink(
     list.files(
-      paste0(output_dir,'/comparative/temp_plots/'),
+      comparative_plots_dir,
       full.names = TRUE,
       recursive = TRUE
     ),
@@ -539,11 +544,9 @@ for(i in unique(comp_indicator_results$section_title))
   
   print(
     sec_doc,
-    target = paste0(
-      output_dir,
-      '/comparative/',
-      translated_section_header,
-      '.docx'
+    target = file.path(
+      comparative_dir,
+      paste0(translated_section_header, '.docx')
     )
   )
 }

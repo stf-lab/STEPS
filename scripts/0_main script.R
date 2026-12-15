@@ -4,9 +4,10 @@ rm(list = ls())
 ########################################
 # Which survey to analyse
 ########################################
-# Each survey has its own folder in STEPS_data_analysis/surveys/ holding
-# survey_config.R (country, ISO code, years, language, stratifiers ...)
-# and its input files. Outputs are written to that folder too.
+# Each survey has its own folder in surveys/ holding survey_config.R
+# (country, ISO code, years, language, stratifiers ...) and its input
+# files (data_input/). Final outputs go to its outputs/ folder, and every
+# intermediate file to its temp/ folder.
 #
 # Leave survey_folder = "" to pick the survey from a list when you run this
 # script, or write the folder name, e.g. survey_folder = "Country-2026".
@@ -171,20 +172,29 @@ source("scripts/5_generating_data_for_infographics.R", local = TRUE)
 source("scripts/4_generating_numbers_plus_narrative.R", local = TRUE)
 
 ########################################
-# Step 3: Prepare comparative analysis dataset (REQUIRED)
+# Steps 3 and 4: Comparison with the previous survey (scripts 6 to 8)
 ########################################
-# This script processes datasets needed for comparative analysis
-# across surveys and builds the required comparison matrices.
+# These run only when the previous survey's data is in the survey's
+# data_input folder, named <ISO>_data_for_comparison.xlsx (e.g.
+# TON_data_for_comparison.xlsx), or the name set in comparison_file in
+# survey_config.R. previous_survey_year in survey_config.R must be that
+# survey's year. Without the file the comparison is skipped.
 
-source("scripts/6_comparative_data_and_matrix_processing.R", local = TRUE)
+if (run_comparison) {
 
-########################################
-# Step 4: Generate comparative outputs
-########################################
-# After running Script 6, the following scripts can be run independently.
+  # Step 3: process the previous survey's data and build the comparison
+  # matrices (indicators found in both surveys)
+  source("scripts/6_comparative_data_and_matrix_processing.R", local = TRUE)
 
-# Comparative analysis for report sections
-source("scripts/7_comparative_analysis.R", local = TRUE)
+  # Step 4: comparative outputs (both need script 6)
+  # Comparative report sections (outputs/comparative/)
+  source("scripts/7_comparative_analysis.R", local = TRUE)
 
-# Comparative fact sheet
-source("scripts/8_comparative_factsheet.R", local = TRUE)
+  # Comparative fact sheets
+  source("scripts/8_comparative_factsheet.R", local = TRUE)
+
+} else {
+  message("Comparison skipped (scripts 6 to 8): ", basename(input_comparison_file),
+          " is not in ", input_dir, ". To compare with the previous survey, put its ",
+          "data there under that name and set previous_survey_year in survey_config.R.")
+}

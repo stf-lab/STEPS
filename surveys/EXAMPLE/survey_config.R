@@ -18,7 +18,7 @@ country_iso = "ISO"           # 3-letter ISO code; input files are named <ISO>_d
 cvd_iso = "KEN"               # country whose CVD risk chart to use; "" uses country_iso.
                               # (EXAMPLE uses Kenya's chart because "ISO" is not a real country)
 survey_year = 2026
-previous_survey_year = 2017   # the survey you compare with in scripts 6 to 8
+previous_survey_year = 2017   # year of the previous survey you compare with (scripts 6 to 8)
 
 # "english", "french", "arabic", "spanish", "russian", or "other"
 # ("other" uses the matrix column named "specify")
@@ -45,7 +45,15 @@ vars_exempt_77_88 = c()       # variables where 77/88 are real values, not missi
 #   <ISO>_data.xlsx                  survey dataset                (required)
 #   <ISO>_xls_form.xlsx              XLSForm questionnaire         (required)
 #   <ISO>_input_matrix.xlsx          indicator matrix              (required)
-#   <ISO>_data_for_comparison.xlsx   previous survey (only for scripts 6 to 8)
+#   <ISO>_data_for_comparison.xlsx   previous survey round       (optional, see below)
+
+# ---- Comparison with the previous survey (scripts 6 to 8) -----------
+# The comparison runs only when the previous survey's data file is in
+# data_input. Its standard name is <ISO>_data_for_comparison.xlsx, e.g.
+# TON_data_for_comparison.xlsx; leave comparison_file = "" to use that name,
+# or write another file name here. Without the file, scripts 6 to 8 are
+# skipped and the main script says so.
+comparison_file = ""
 
 # ---- LLM for draft report text (scripts 4 and 7) --------------------
 # use_llm = FALSE writes placeholder text instead of calling the LLM, so the
