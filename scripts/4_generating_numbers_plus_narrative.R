@@ -169,7 +169,8 @@ for(i in unique(reporting_matrix$section_title))
   # Create Word document from template and populate sections
   # (add_text_paragraph highlights placeholders and remarks of the LLM
   # about itself or missing data in yellow)
-  sec_doc = officer::read_docx('templates/section_template.docx') %>%
+  # (add_caption_style: Word's caption style, for the live figure/table numbers)
+  sec_doc = officer::read_docx('templates/section_template.docx') %>% add_caption_style() %>%
     body_add_par(translated_section_header,   style = "heading 1", pos = 'on') %>%
     body_add_par(translated_background_header, style = "heading 2") %>%
     add_text_paragraph(translated_background_text) %>%
@@ -460,18 +461,18 @@ for(i in unique(reporting_matrix$section_title))
     #
     for (paragraph in paragraphs) {
 
+      # Mentions of "Figure N" / "Table N" become live references (Word fields)
       sec_doc = sec_doc %>%
-        add_text_paragraph(trimws(paragraph), highlight_all = table_empty) %>%
+        add_text_paragraph(trimws(paragraph), highlight_all = table_empty,
+                           refs = list(figure = report_figures$figure_no, table = seq_len(table_no))) %>%
         body_add_par('\n')
     }
 
-    ## Or its table: "Table N. Title" above it, a note on the numbers under it
+    ## Or its table: "Table N. Title" above it (a Word caption with a live
+    ## number), a note on the numbers under it
     if (!is.null(sub_table)) {
       sec_doc = sec_doc %>%
-        body_add_fpar(fpar(ftext(paste0(translated_table_label, " ", table_no, ". "),
-                                 fp_text(bold = TRUE, font.size = 10)),
-                           ftext(tanslated_sub_header, fp_text(font.size = 10)),
-                           fp_p = fp_par(padding.top = 6, padding.bottom = 4, keep_with_next = TRUE))) %>%
+        add_caption("table", table_no, translated_table_label, tanslated_sub_header) %>%
         body_add_flextable(sub_table, align = "center") %>%
         body_add_fpar(fpar(ftext(translated_table_note, fp_text(italic = TRUE, font.size = 8, color = "#555555")),
                            fp_p = fp_par(padding.bottom = 12)))
@@ -488,10 +489,8 @@ for(i in unique(reporting_matrix$section_title))
         body_add_fpar(fpar(external_img(file.path(output_dir, "charts", "emf", sub_figures$emf_file[f]),
                                         width = fig_width, height = fig_height),
                            fp_p = fp_par(text.align = "center", padding.top = 6))) %>%
-        body_add_fpar(fpar(ftext(paste0(translated_figure_label, " ", sub_figures$figure_no[f], ". "),
-                                 fp_text(bold = TRUE, font.size = 10)),
-                           ftext(fig_title, fp_text(font.size = 10)),
-                           fp_p = fp_par(text.align = "center", padding.bottom = 12)))
+        # "Figure N. Title" as a Word caption with a live number
+        add_caption("figure", sub_figures$figure_no[f], translated_figure_label, fig_title)
       if (nzchar(sub_figures$subtitle[f])) {
         sec_doc = sec_doc %>%
           body_add_fpar(fpar(ftext(sub_figures$subtitle[f], fp_text(italic = TRUE, font.size = 8, color = "#555555")),
@@ -571,7 +570,7 @@ cover_title = if (language != 'english') llm_translate(report_title) else report
 #####
 ## Combine everything into one document
 #####
-combined_report = officer::read_docx('templates/section_template.docx')
+combined_report = officer::read_docx('templates/section_template.docx') %>% add_caption_style()
 
 # Cover page (full A4, green, no margins or page number)
 combined_report = add_cover_page(combined_report, cover_title, country, survey_year,
@@ -595,7 +594,8 @@ for (page_title in translated_front_matter) {
 combined_report = add_unnumbered_heading(combined_report, translated_summary_header)
 for (paragraph in strsplit(executive_summary, "\n\\s*\n")[[1]]) {
   if (nzchar(trimws(paragraph))) {
-    combined_report = add_text_paragraph(combined_report, trimws(paragraph))
+    combined_report = add_text_paragraph(combined_report, trimws(paragraph),
+                                         refs = list(figure = report_figures$figure_no, table = seq_len(table_no)))
   }
 }
 note_attention(translated_summary_header, "", executive_summary)
@@ -738,6 +738,9 @@ combined_report = finish_infographic_pages(combined_report)
 # Save final combined narrative report
 report_file = paste0(output_dir, '/', country_ISO, '-', survey_year, '_Combined_Narrative_Report_', format(Sys.time(), "%d-%b-%y_%H-%M-%S"), '.docx')
 print(combined_report, target = report_file)
+# Word updates all fields when the report is opened: table of contents,
+# and figure and table numbers with every mention of them
+set_update_fields_on_open(report_file)
 
 # List the places highlighted in yellow, which need the authors' attention
 if (nrow(attention_items) > 0) {

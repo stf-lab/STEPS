@@ -3515,9 +3515,11 @@ text_needs_attention = function(text) {
 # Adds one paragraph of text in the given style. Sentences where the LLM
 # talks about itself or missing data, and bracketed placeholders, are
 # highlighted in yellow; highlight_all = TRUE highlights the whole paragraph
-# (used for notes the authors must act on).
+# (used for notes the authors must act on). refs: the figure and table
+# numbers that exist, list(figure = ..., table = ...); mentions of them
+# become live references (see reference_chunks).
 # -----------------------------------------------------------
-add_text_paragraph = function(doc, text, style = "JustifiedNormal", highlight_all = FALSE) {
+add_text_paragraph = function(doc, text, style = "JustifiedNormal", highlight_all = FALSE, refs = NULL) {
   plain = fp_text_lite()
   # (officer needs a colour with shading; both are swapped for a real
   # Word highlight below, keeping the style's own text colour)
@@ -3538,13 +3540,13 @@ add_text_paragraph = function(doc, text, style = "JustifiedNormal", highlight_al
     start = 1
     if (hits[1] > 0) {
       for (h in seq_along(hits)) {
-        if (hits[h] > start) chunks[[length(chunks) + 1]] = ftext(substr(sentence, start, hits[h] - 1), plain)
+        if (hits[h] > start) chunks = c(chunks, reference_chunks(substr(sentence, start, hits[h] - 1), plain, refs))
         end = hits[h] + attr(hits, "match.length")[h] - 1
         chunks[[length(chunks) + 1]] = ftext(substr(sentence, hits[h], end), marked)
         start = end + 1
       }
     }
-    if (start <= nchar(sentence)) chunks[[length(chunks) + 1]] = ftext(substr(sentence, start, nchar(sentence)), plain)
+    if (start <= nchar(sentence)) chunks = c(chunks, reference_chunks(substr(sentence, start, nchar(sentence)), plain, refs))
   }
   if (length(chunks) == 0) chunks = list(ftext("", plain))
 
@@ -3682,4 +3684,146 @@ results_table = function(tab, col_strat = col_strat_variable[1], row_strat = row
   ft %>% set_table_properties(layout = "fixed") %>%
     flextable::width(j = 1, width = label_width) %>%
     flextable::width(j = 2:ncol(df), width = (6.27 - label_width) / length(col_order))
+}
+
+# ===========================================================
+# Live figure and table numbers (script 4)
+# ===========================================================
+# Captions are Word captions ("caption" style) whose number is a SEQ field
+# (SEQ Figure / SEQ Table) inside a bookmark; mentions such as "Figure 3"
+# in the text are REF fields pointing at that bookmark. If a figure or
+# table is added or deleted in Word, updating the fields renumbers the
+# captions and every mention. The numbers R writes are kept as the
+# fields' current values, so the report reads correctly before updating.
+
+# Bookmark name of figure/table N (hidden in Word because of the "_")
+ref_bookmark = function(kind, n) paste0("_Ref", if (kind == "table") "Tab" else "Fig", n)
+
+# -----------------------------------------------------------
+# Function: field_run
+# A Word field (e.g. SEQ, REF) with its current value, optionally
+# inside a bookmark; used as a chunk of fpar()
+# -----------------------------------------------------------
+field_run = function(instr, result, prop = NULL, bookmark = NULL, bookmark_id = NULL) {
+  structure(list(instr = instr, result = result, prop = prop, bookmark = bookmark, bookmark_id = bookmark_id),
+            class = c("steps_field", "run"))
+}
+registerS3method("to_wml", "steps_field", function(x, add_ns = FALSE, ...) {
+  rpr = if (is.null(x$prop)) "<w:rPr/>" else officer:::rpr_wml(x$prop)
+  r = function(inner) paste0("<w:r>", rpr, inner, "</w:r>")
+  out = paste0(r('<w:fldChar w:fldCharType="begin"/>'),
+               r(paste0('<w:instrText xml:space="preserve"> ', x$instr, ' </w:instrText>')),
+               r('<w:fldChar w:fldCharType="separate"/>'),
+               r(paste0('<w:t xml:space="preserve">', x$result, '</w:t>')),
+               r('<w:fldChar w:fldCharType="end"/>'))
+  if (!is.null(x$bookmark)) {
+    out = paste0('<w:bookmarkStart w:id="', x$bookmark_id, '" w:name="', x$bookmark, '"/>', out,
+                 '<w:bookmarkEnd w:id="', x$bookmark_id, '"/>')
+  }
+  out
+}, envir = asNamespace("officer"))
+
+# -----------------------------------------------------------
+# Function: add_caption_style
+# Adds Word's "caption" style (centred, 10 pt) to a document, so captions
+# made in Word with Insert Caption look the same and continue the numbering
+# -----------------------------------------------------------
+add_caption_style = function(doc) {
+  docx_set_paragraph_style(doc, style_id = "Caption", style_name = "caption", base_on = "Normal",
+                           fp_p = fp_par(text.align = "center", padding.top = 4, padding.bottom = 10),
+                           fp_t = fp_text_lite(font.size = 10))
+}
+
+# -----------------------------------------------------------
+# Function: add_caption
+# "Figure N. Title" or "Table N. Title" as a Word caption: label and
+# number bold, number a SEQ field inside the bookmark that text refers to
+# -----------------------------------------------------------
+add_caption = function(doc, kind, n, label, title) {
+  bold = fp_text_lite(bold = TRUE)
+  seq_name = if (kind == "table") "Table" else "Figure"
+  doc = body_add_fpar(doc, fpar(
+    ftext(paste0(label, " "), bold),
+    field_run(paste0("SEQ ", seq_name, " \\* ARABIC"), n, prop = bold,
+              bookmark = ref_bookmark(kind, n), bookmark_id = (if (kind == "table") 20000 else 10000) + n),
+    ftext(". ", bold),
+    ftext(title)), style = "caption")
+  # A table's caption stays on the same page as the table under it
+  if (kind == "table") {
+    ppr = xml2::xml_find_first(docx_current_block_xml(doc), "./*[local-name()='pPr']")
+    xml2::xml_add_child(ppr, "w:keepNext")
+  }
+  doc
+}
+
+# -----------------------------------------------------------
+# Function: reference_chunks
+# Splits plain text into text chunks and REF fields: every "Figure N",
+# "Figures N and M", "Table N" (or the translated labels) whose number is
+# in `refs` (list(figure = numbers, table = numbers)) gets a live number
+# -----------------------------------------------------------
+reference_chunks = function(text, prop, refs) {
+  if (is.null(refs) || (length(refs$figure) + length(refs$table)) == 0) return(list(ftext(text, prop)))
+  fig_labels = unique(c("Figures?", if (exists("translated_figure_label")) translated_figure_label))
+  tab_labels = unique(c("Tables?", if (exists("translated_table_label")) translated_table_label))
+  esc = function(x) gsub("([][{}()+*^$|\\\\.?])", "\\\\\\1", x)
+  fig_labels = c("Figures?", esc(setdiff(fig_labels, "Figures?")))
+  tab_labels = c("Tables?", esc(setdiff(tab_labels, "Tables?")))
+  pattern = paste0("\\b(", paste(c(fig_labels, tab_labels), collapse = "|"), ")\\s+",
+                   "\\d+(?:\\s*(?:,|and|&|to|–|-)\\s*\\d+)*")
+  hits = gregexpr(pattern, text, perl = TRUE, ignore.case = TRUE)[[1]]
+  if (hits[1] < 0) return(list(ftext(text, prop)))
+
+  chunks = list(); start = 1
+  add_text = function(s) if (nzchar(s)) chunks[[length(chunks) + 1]] <<- ftext(s, prop)
+  for (h in seq_along(hits)) {
+    m = substr(text, hits[h], hits[h] + attr(hits, "match.length")[h] - 1)
+    add_text(substr(text, start, hits[h] - 1))
+    kind = if (grepl(paste0("^(", paste(tab_labels, collapse = "|"), ")"), m, ignore.case = TRUE, perl = TRUE)) "table" else "figure"
+    known = refs[[kind]]
+    # Each number in the mention becomes a REF field if that figure/table exists
+    nums = gregexpr("\\d+", m)[[1]]; pos = 1
+    for (k in seq_along(nums)) {
+      add_text(substr(m, pos, nums[k] - 1))
+      n = as.integer(substr(m, nums[k], nums[k] + attr(nums, "match.length")[k] - 1))
+      if (n %in% known) {
+        chunks[[length(chunks) + 1]] = field_run(paste0("REF ", ref_bookmark(kind, n), " \\h"), n, prop = prop)
+      } else {
+        add_text(as.character(n))
+      }
+      pos = nums[k] + attr(nums, "match.length")[k]
+    }
+    add_text(substr(m, pos, nchar(m)))
+    start = hits[h] + attr(hits, "match.length")[h]
+  }
+  add_text(substr(text, start, nchar(text)))
+  chunks
+}
+
+# -----------------------------------------------------------
+# Function: set_update_fields_on_open
+# Marks a saved .docx so Word updates all fields (table of contents,
+# figure and table numbers) when it is opened. officer rewrites
+# settings.xml itself, so this edits the saved file.
+# -----------------------------------------------------------
+set_update_fields_on_open = function(docx_file) {
+  tmp = tempfile("docx_"); dir.create(tmp)
+  utils::unzip(docx_file, exdir = tmp)
+  settings_file = file.path(tmp, "word", "settings.xml")
+  settings = xml2::read_xml(settings_file)
+  ns = c(w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main")
+  if (inherits(xml2::xml_find_first(settings, "//w:updateFields", ns), "xml_missing")) {
+    # updateFields goes before these settings, if present
+    after = xml2::xml_find_first(settings, paste0("/w:settings/*[self::w:hdrShapeDefaults or self::w:footnotePr or ",
+      "self::w:endnotePr or self::w:compat or self::w:docVars or self::w:rsids or self::w:themeFontLang or ",
+      "self::w:clrSchemeMapping or self::w:decimalSymbol or self::w:listSeparator]"), ns)
+    if (inherits(after, "xml_missing")) xml2::xml_add_child(settings, "w:updateFields", "w:val" = "true")
+    else xml2::xml_add_sibling(after, "w:updateFields", "w:val" = "true", .where = "before")
+    xml2::write_xml(settings, settings_file)
+  }
+  files = list.files(tmp, recursive = TRUE, all.files = TRUE, include.dirs = FALSE)
+  unlink(docx_file)
+  zip::zipr(docx_file, files, include_directories = FALSE, root = tmp, mode = "mirror")
+  unlink(tmp, recursive = TRUE)
+  invisible(docx_file)
 }
