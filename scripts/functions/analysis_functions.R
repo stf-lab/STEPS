@@ -1612,6 +1612,10 @@ llm_translate = function(text) {
   )
 }
 
+# Note printed under each results table in the report
+table_note_text = paste("Percentages, unless the indicator is a mean or median.",
+                        "The 95% confidence interval is shown under each estimate.")
+
 #######
 # Function to generate translated section headers used in the report
 translated_header_fn = function(lang = language){
@@ -1623,6 +1627,8 @@ if(lang!='english')
   translates_charts_headr <<- llm_translate("Charts")
   translated_ref_list <<- llm_translate("Reference List")
   translated_figure_label <<- llm_translate("Figure")
+  translated_table_label <<- llm_translate("Table")
+  translated_table_note <<- llm_translate(table_note_text)
 } else{
   translated_background_header <<- "Background"
   translated_measures_header   <<- "Survey Measures"
@@ -1630,6 +1636,8 @@ if(lang!='english')
   translated_ref_list <<- "Reference List"
   translates_charts_headr <<- "Charts"
   translated_figure_label <<- "Figure"
+  translated_table_label <<- "Table"
+  translated_table_note <<- table_note_text
 }
 }
 
@@ -3467,4 +3475,211 @@ numbers_in_text = function(text) {
 
 unmatched_numbers = function(text, source_text) {
   setdiff(numbers_in_text(text), numbers_in_text(source_text))
+}
+
+# ===========================================================
+# Text that needs a person (script 4): highlighted in yellow
+# ===========================================================
+# The LLM sometimes writes about itself or about missing data ("I can't
+# write the narrative because only the column headers were provided"), and
+# the matrix texts can hold placeholders such as "[INSERT SCALE: e.g., SECA
+# 877]". Such passages are highlighted in yellow in the Word report, so the
+# authors can find everything that needs their attention.
+
+# Sentences where the LLM talks about itself, the task or missing data
+attention_sentence_pattern = paste0(
+  "\\bI (can't|cannot|can not|am unable|'m unable|am not able|don't have|do not have|would need|need)\\b|",
+  "\\b(unable to (write|provide|generate|determine)|not (been )?provided|no (data|values|tables?|results) ",
+  "(were|was|are|is) (provided|available|given)|only (the )?column headers|column headers only|",
+  "(please|kindly) (provide|supply|share|send)|could you (provide|share)|",
+  "insufficient (data|information) (was|were|is|are)? ?provided|the tables? (is|are|appears?) (empty|blank)|",
+  "as an AI|language model)\\b")
+
+# Placeholders in square brackets, e.g. [INSERT SCALE], [TBD], [Country]
+attention_placeholder_pattern = paste0(
+  "\\[[^\\]]*(insert|tbd|to be |specify|placeholder|xx|e\\.g\\.|enter |fill|add |confirm|check|",
+  "unknown|missing|citation|country name|year|name of|optional|relevant statistic)[^\\]]*\\]")
+
+# -----------------------------------------------------------
+# Function: text_needs_attention
+# TRUE when a text holds a placeholder or a sentence of the kind above
+# -----------------------------------------------------------
+text_needs_attention = function(text) {
+  text = paste(text, collapse = " ")
+  grepl(attention_sentence_pattern, text, ignore.case = TRUE, perl = TRUE) ||
+    grepl(attention_placeholder_pattern, text, ignore.case = TRUE, perl = TRUE)
+}
+
+# -----------------------------------------------------------
+# Function: add_text_paragraph
+# Adds one paragraph of text in the given style. Sentences where the LLM
+# talks about itself or missing data, and bracketed placeholders, are
+# highlighted in yellow; highlight_all = TRUE highlights the whole paragraph
+# (used for notes the authors must act on).
+# -----------------------------------------------------------
+add_text_paragraph = function(doc, text, style = "JustifiedNormal", highlight_all = FALSE) {
+  plain = fp_text_lite()
+  # (officer needs a colour with shading; both are swapped for a real
+  # Word highlight below, keeping the style's own text colour)
+  marked = fp_text_lite(color = "#000000", shading.color = "#FFFF00")
+
+  # Split into sentences, then mark whole sentences or bracketed placeholders
+  chunks = list()
+  # (never split inside square brackets, e.g. "[INSERT: e.g. SECA 877]")
+  sentences = strsplit(trimws(text), "(?<=[.!?])\\s+(?![^\\[]*\\])", perl = TRUE)[[1]]
+  for (s in seq_along(sentences)) {
+    sentence = paste0(sentences[s], if (s < length(sentences)) " " else "")
+    if (highlight_all || grepl(attention_sentence_pattern, sentence, ignore.case = TRUE, perl = TRUE)) {
+      chunks[[length(chunks) + 1]] = ftext(sentence, marked)
+      next
+    }
+    # Placeholders inside the sentence: highlight only the bracketed part
+    hits = gregexpr(attention_placeholder_pattern, sentence, ignore.case = TRUE, perl = TRUE)[[1]]
+    start = 1
+    if (hits[1] > 0) {
+      for (h in seq_along(hits)) {
+        if (hits[h] > start) chunks[[length(chunks) + 1]] = ftext(substr(sentence, start, hits[h] - 1), plain)
+        end = hits[h] + attr(hits, "match.length")[h] - 1
+        chunks[[length(chunks) + 1]] = ftext(substr(sentence, hits[h], end), marked)
+        start = end + 1
+      }
+    }
+    if (start <= nchar(sentence)) chunks[[length(chunks) + 1]] = ftext(substr(sentence, start, nchar(sentence)), plain)
+  }
+  if (length(chunks) == 0) chunks = list(ftext("", plain))
+
+  doc = body_add_fpar(doc, do.call(fpar, chunks), style = style)
+
+  # Tidy the paragraph's XML: keep only the style's paragraph settings
+  # (justification, spacing, bullets), and turn the yellow shading into
+  # Word's yellow highlight (removable with Word's highlighter button)
+  ns = c(w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main")
+  p = docx_current_block_xml(doc)
+  xml2::xml_remove(xml2::xml_find_all(p, "./w:pPr/*[not(self::w:pStyle)]", ns))
+  for (shd in xml2::xml_find_all(p, ".//w:rPr/w:shd", ns)) {
+    xml2::xml_remove(xml2::xml_find_all(shd, "../w:color", ns))
+    xml2::xml_add_sibling(shd, "w:highlight", "w:val" = "yellow", .where = "before")
+    xml2::xml_remove(shd)
+  }
+  doc
+}
+
+# -----------------------------------------------------------
+# Function: table_has_values
+# FALSE when a results table has no rows, or no estimate in any row (the
+# indicators were dropped for too few respondents, or are all missing)
+# -----------------------------------------------------------
+table_has_values = function(tab) {
+  if (is.null(tab) || nrow(tab) == 0) return(FALSE)
+  est_cols = grep("estimate", names(tab), value = TRUE)
+  if (length(est_cols) == 0) return(TRUE)
+  any(!is.na(as.matrix(tab[est_cols])))
+}
+
+# ===========================================================
+# Results tables for the report (script 4)
+# ===========================================================
+# A subsection without a chart gets a table of its indicators instead,
+# built here from the same numbers the LLM gets: total, by sex and by the
+# first row stratifier (age group), each estimate with its 95% CI under
+# it in small grey. Style: no vertical lines, thin rules, light green
+# header, numbers right-aligned.
+
+# -----------------------------------------------------------
+# Function: results_table
+# tab: the subsection's rows of rev_comp_indicator_results
+# Returns a flextable, or NULL if there is nothing to show
+# -----------------------------------------------------------
+results_table = function(tab, col_strat = col_strat_variable[1], row_strat = row_strat_variables[1],
+                         row_strat_title = row_strat_variable_titles[1],
+                         header_tint = "#E3F1EA", rule_colour = "#339966") {
+  tab = as.data.frame(tab)
+  est_col = grep("^estimate", names(tab), value = TRUE)[1]
+  low_col = grep("^ci_low", names(tab), value = TRUE)[1]
+  high_col = grep("^ci_high", names(tab), value = TRUE)[1]
+  tab = tab[!is.na(tab[[est_col]]) & tab$stratifier %in% c("Total", col_strat, row_strat), ]
+  if (nrow(tab) == 0) return(NULL)
+
+  # Row label: the indicator's subtitle (e.g. "daily"), or its table title
+  # when it has none; rows of a multi-row indicator are grouped under its title
+  tab$row_label = ifelse(is.na(tab$ind_subtitle) | !nzchar(tab$ind_subtitle), tab$grp_tab_title, tab$ind_subtitle)
+  tab$row_key = paste(tab$arrange_num, tab$grp_tab_title, tab$row_label, sep = "|")
+
+  # Columns in a fixed order: Total, sex categories, age groups
+  col_order = c("Total", unique(tab$category[tab$stratifier == col_strat]),
+                unique(tab$category[tab$stratifier == row_strat]))
+  col_order = unique(col_order)
+  rows = unique(tab[, c("row_key", "arrange_num", "grp_tab_title", "row_label")])
+
+  # Cell text: estimate, and the CI on a second line
+  fmt = function(x) formatC(x, format = "f", digits = 1)
+  est = matrix("", nrow(rows), length(col_order), dimnames = list(NULL, col_order))
+  ci = est
+  for (r in seq_len(nrow(tab))) {
+    i = match(tab$row_key[r], rows$row_key); j = match(tab$category[r], col_order)
+    est[i, j] = fmt(tab[[est_col]][r])
+    if (!is.na(tab[[low_col]][r]) && !is.na(tab[[high_col]][r])) {
+      ci[i, j] = paste0(fmt(tab[[low_col]][r]), "–", fmt(tab[[high_col]][r]))
+    }
+  }
+
+  # Group header rows for indicators with several rows (e.g. Smoking status)
+  group_size = table(paste(rows$arrange_num, rows$grp_tab_title))
+  out_label = character(0); out_est = NULL; out_ci = NULL; is_group = logical(0)
+  for (g in unique(paste(rows$arrange_num, rows$grp_tab_title))) {
+    idx = which(paste(rows$arrange_num, rows$grp_tab_title) == g)
+    if (length(idx) > 1) {
+      out_label = c(out_label, rows$grp_tab_title[idx[1]]); is_group = c(is_group, TRUE)
+      out_est = rbind(out_est, rep("", length(col_order))); out_ci = rbind(out_ci, rep("", length(col_order)))
+      labels = paste0("   ", rows$row_label[idx])
+    } else {
+      labels = rows$grp_tab_title[idx]   # one row: the indicator's title is enough
+    }
+    out_label = c(out_label, labels); is_group = c(is_group, rep(FALSE, length(idx)))
+    out_est = rbind(out_est, est[idx, , drop = FALSE]); out_ci = rbind(out_ci, ci[idx, , drop = FALSE])
+  }
+
+  df = data.frame(Indicator = out_label, out_est, check.names = FALSE, stringsAsFactors = FALSE)
+  names(df) = c("Indicator", col_order)
+  keys = c("Indicator", paste0("c", seq_along(col_order)))
+  names(df) = keys
+
+  # Two header rows: group (Sex, Age group) over the categories; the
+  # Indicator and Total columns span both rows
+  col_group = c(" ", ifelse(col_order == "Total", "Total",
+                     ifelse(col_order %in% tab$category[tab$stratifier == col_strat],
+                            tools::toTitleCase(col_strat), row_strat_title)))
+  grey = fp_text_default(color = "#6B7785", font.size = 7)
+  ft = flextable(df) %>%
+    set_header_labels(values = setNames(as.list(c("", col_order)), keys)) %>%
+    add_header_row(values = col_group, top = TRUE) %>%
+    merge_h(part = "header", i = 1) %>%
+    merge_v(part = "header", j = 1:2) %>%
+    border_remove() %>%
+    fontsize(size = 8.5, part = "all") %>%
+    bold(part = "header") %>%
+    bg(bg = header_tint, part = "header") %>%
+    hline_top(border = officer::fp_border(color = rule_colour, width = 1), part = "header") %>%
+    hline_bottom(border = officer::fp_border(color = rule_colour, width = 0.75), part = "header") %>%
+    hline_bottom(border = officer::fp_border(color = rule_colour, width = 1), part = "body") %>%
+    align(j = 2:ncol(df), align = "right", part = "all") %>%
+    align(i = 1, align = "center", part = "header") %>%
+    valign(valign = "bottom", part = "header") %>%
+    align(j = 1, align = "left", part = "all") %>%
+    valign(valign = "top", part = "body") %>%
+    padding(padding.top = 2, padding.bottom = 2, part = "all")
+
+  # Estimate with the CI under it, in small grey
+  for (k in seq_along(col_order)) {
+    key = keys[k + 1]; ci_k = out_ci[, k]
+    ft = flextable::compose(ft, j = key, part = "body",
+                 value = as_paragraph(as_chunk(df[[key]]),
+                                      as_chunk(ifelse(nzchar(ci_k), paste0("\n", ci_k), ""), props = grey)))
+  }
+  if (any(is_group)) ft = bold(ft, i = which(is_group), j = 1, part = "body")
+  # Fixed widths over the A4 text width (6.27 inches): wide label column
+  label_width = 1.7
+  ft %>% set_table_properties(layout = "fixed") %>%
+    flextable::width(j = 1, width = label_width) %>%
+    flextable::width(j = 2:ncol(df), width = (6.27 - label_width) / length(col_order))
 }

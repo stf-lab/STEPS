@@ -65,9 +65,25 @@ translated_header_fn()
 # Initialize loop variables
 i = NULL
 sect_no = 1
+table_no = 0                # tables are numbered through the report: Table 1, 2, ...
 #all_references = NULL
 all_background_texts = NULL
 all_findings_texts = NULL   # findings text the LLM writes, for the executive summary
+
+# Passages that need a person (highlighted in yellow in the report) are
+# listed here and printed at the end, so the authors know where to look
+attention_items = data.frame(chapter = character(0), part = character(0))
+note_attention = function(chapter, part, text, always = FALSE) {
+  if (always || text_needs_attention(text)) {
+    attention_items <<- rbind(attention_items, data.frame(chapter = chapter, part = part))
+  }
+}
+
+# Added to every LLM prompt: no remarks about itself or missing data
+no_meta_text = paste0(
+  "\nNever write about yourself, the task, or missing or incomplete data (for example 'I cannot', ",
+  "'not provided', 'please provide'), and never write placeholders in square brackets. ",
+  "Write only report text about what the data show.")
 # -----------------------------------------------------------
 # Loop through each report section to generate narrative reports
 # -----------------------------------------------------------
@@ -95,7 +111,7 @@ for(i in unique(reporting_matrix$section_title))
            ". Mortality-rated statistics should preferably derive from WHO. 
            Do not include any prevalence statistics since these are presented later in the text. 
            Just provide the output without any notes, explanations, introductions, or extra words. 
-           Insert academic style references within the text, but do not list them."))
+           Insert academic style references within the text, but do not list them.", no_meta_text))
   #
   all_background_texts = c(all_background_texts,adj_background_text)
 
@@ -151,16 +167,20 @@ for(i in unique(reporting_matrix$section_title))
   
   ###
   # Create Word document from template and populate sections
+  # (add_text_paragraph highlights placeholders and remarks of the LLM
+  # about itself or missing data in yellow)
   sec_doc = officer::read_docx('templates/section_template.docx') %>%
     body_add_par(translated_section_header,   style = "heading 1", pos = 'on') %>%
     body_add_par(translated_background_header, style = "heading 2") %>%
-    body_add_par(translated_background_text,   style = "JustifiedNormal") %>%
+    add_text_paragraph(translated_background_text) %>%
     body_add_par(translated_measures_header,   style = "heading 2")%>%
-    body_add_par(intro_text, style = "JustifiedNormal")
-  
+    add_text_paragraph(intro_text)
+  note_attention(i, translated_background_header, translated_background_text)
+  note_attention(i, translated_measures_header, c(intro_text, bullet_items))
+
   # Add survey measures bullet points
   for (item in bullet_items) {
-    sec_doc = sec_doc %>% body_add_par(item, style = "bullet")
+    sec_doc = sec_doc %>% add_text_paragraph(item, style = "bullet")
   }
   
   # Add findings section header
@@ -297,7 +317,8 @@ for(i in unique(reporting_matrix$section_title))
        according to the test provided and do not imply that they represent a test of a specific level or subgroup.\n",
       'If p-value = 0.0000 then you need to rewrite it as <0.0001 in the narrative.\n',
       "Do not bold, underline, or otherwise format the text. Produce polished, report-ready prose only.",
-      "Do not show 95% CIs that are neither interpretable nor plausible"
+      "Do not show 95% CIs that are neither interpretable nor plausible",
+      no_meta_text
     )
     
     # Simplified prompt when significance reporting is disabled
@@ -360,8 +381,8 @@ for(i in unique(reporting_matrix$section_title))
       
       "17. Write the final narrative directly in ", language,
       "Do not provide an introduction, explanation of your approach, bullet-point summary, or commentary about the task. ",
-      "Do not bold, underline, or otherwise format the text. Produce polished, report-ready prose only."
-      
+      "Do not bold, underline, or otherwise format the text. Produce polished, report-ready prose only.",
+      no_meta_text
     )
     
     ### Select appropriate prompt
@@ -384,11 +405,37 @@ for(i in unique(reporting_matrix$section_title))
         "Do not describe colours or the layout of the figures.")
     }
     
+    ## A subsection without a chart gets a table of its indicators instead
+    ## (built in R from the same numbers; numbered Table 1, 2, ...): tell
+    ## the LLM its number so the text can cite it
+    sub_table = NULL
+    if (nrow(sub_figures) == 0) {
+      sub_table = results_table(section_data_tables %>% dplyr::filter(sub_section_text == j))
+    }
+    if (!is.null(sub_table)) {
+      table_no = table_no + 1
+      prompt = paste0(prompt, "\n\n",
+        "Table: the results of this subsection are printed as Table ", table_no,
+        " directly after this text. Refer to it as '(Table ", table_no, ")' or 'as Table ", table_no,
+        " shows' at least once, and do not mention any other table numbers.")
+    }
+
     ###
     prompt = enc2utf8(paste(prompt, collapse = "\n"))
     
-    ## Call LLM wrapper to generate narrative
-    complete_narrative = llm_wrapper_connect(prompt)
+    ## Call LLM wrapper to generate narrative, unless the subsection's table
+    ## has no values (indicators dropped for fewer than min_denominator
+    ## respondents, or all missing): then a note for the authors instead
+    table_empty = !table_has_values(sub_section_data_tables)
+    if (table_empty) {
+      complete_narrative = paste0(
+        "[No results to report: the table for this subsection has no values (no data, or fewer than ",
+        denom_limit, " respondents for its indicators). Check the data or the input matrix, ",
+        "or delete this subsection.]")
+      message("Section '", i, "', subsection '", j, "': table has no values, LLM not called.")
+    } else {
+      complete_narrative = llm_wrapper_connect(prompt)
+    }
     
     ##
     # Translate subsection header if needed
@@ -397,10 +444,14 @@ for(i in unique(reporting_matrix$section_title))
       tanslated_sub_header = llm_translate(j)
     }else{tanslated_sub_header = j}
     
-    # Keep the findings text for the executive summary (written after all sections)
-    all_findings_texts = c(all_findings_texts,
-                           paste0(translated_section_header, " - ", tanslated_sub_header, ":\n",
-                                  complete_narrative))
+    # Keep the findings text for the executive summary (written after all
+    # sections); notes about empty tables are left out
+    if (!table_empty) {
+      all_findings_texts = c(all_findings_texts,
+                             paste0(translated_section_header, " - ", tanslated_sub_header, ":\n",
+                                    complete_narrative))
+    }
+    note_attention(i, tanslated_sub_header, complete_narrative, always = table_empty)
 
     #
     sec_doc = sec_doc %>% body_add_par(tanslated_sub_header, style = "heading 3")
@@ -410,10 +461,20 @@ for(i in unique(reporting_matrix$section_title))
     for (paragraph in paragraphs) {
 
       sec_doc = sec_doc %>%
-        body_add_par(
-          value = trimws(paragraph),
-          style = "JustifiedNormal"
-        ) %>% body_add_par('\n')
+        add_text_paragraph(trimws(paragraph), highlight_all = table_empty) %>%
+        body_add_par('\n')
+    }
+
+    ## Or its table: "Table N. Title" above it, a note on the numbers under it
+    if (!is.null(sub_table)) {
+      sec_doc = sec_doc %>%
+        body_add_fpar(fpar(ftext(paste0(translated_table_label, " ", table_no, ". "),
+                                 fp_text(bold = TRUE, font.size = 10)),
+                           ftext(tanslated_sub_header, fp_text(font.size = 10)),
+                           fp_p = fp_par(padding.top = 6, padding.bottom = 4, keep_with_next = TRUE))) %>%
+        body_add_flextable(sub_table, align = "center") %>%
+        body_add_fpar(fpar(ftext(translated_table_note, fp_text(italic = TRUE, font.size = 8, color = "#555555")),
+                           fp_p = fp_par(padding.bottom = 12)))
     }
 
     ## Insert this subsection's figures after its text: chart + "Figure N. Title"
@@ -473,7 +534,8 @@ summary_prompt = paste0(
   "Do not calculate, round, combine or invent any number.\n",
   "4. Do not cite figures, tables or chapters, and do not add references.\n",
   "5. Do not use headings, bullet points, bold or other formatting. Output only the summary text, ",
-  "without any introduction or comment."
+  "without any introduction or comment.",
+  no_meta_text
 )
 executive_summary = llm_wrapper_connect(enc2utf8(summary_prompt))
 
@@ -533,14 +595,16 @@ for (page_title in translated_front_matter) {
 combined_report = add_unnumbered_heading(combined_report, translated_summary_header)
 for (paragraph in strsplit(executive_summary, "\n\\s*\n")[[1]]) {
   if (nzchar(trimws(paragraph))) {
-    combined_report = body_add_par(combined_report, trimws(paragraph), style = "JustifiedNormal")
+    combined_report = add_text_paragraph(combined_report, trimws(paragraph))
   }
 }
+note_attention(translated_summary_header, "", executive_summary)
+# Numbers the check could not find: a note for the authors, in yellow
 if (length(wrong_numbers) > 0) {
-  combined_report = body_add_fpar(combined_report, fpar(ftext(
-    paste0("[Check before publishing: these numbers were not found in the report text: ",
-           paste(wrong_numbers, collapse = ", "), "]"),
-    fp_text_lite(italic = TRUE, color = "#C00000"))))
+  combined_report = add_text_paragraph(combined_report, highlight_all = TRUE, paste0(
+    "[Check before publishing: these numbers were not found in the report text: ",
+    paste(wrong_numbers, collapse = ", "), "]"))
+  note_attention(translated_summary_header, "numbers not found in the report text", "", always = TRUE)
 }
 # Opening chapters, title only, each on a new page. Heading 1 is numbered
 # automatically, so these are 1., 2., 3. and the result chapters below
@@ -663,12 +727,26 @@ item = NULL
 
 # Add references as bullet points
 for (item in translated_ref) {
-  combined_report = combined_report %>% body_add_par(item, style = "bullet")
+  combined_report = combined_report %>% add_text_paragraph(item, style = "bullet")
 }
+note_attention(translated_ref_list, "", translated_ref)
 
 #######
 # Turn the infographic markers into real A4 page sections
 combined_report = finish_infographic_pages(combined_report)
 
 # Save final combined narrative report
-print(combined_report, target = paste0(output_dir, '/', country_ISO, '-', survey_year, '_Combined_Narrative_Report_', format(Sys.time(), "%d-%b-%y_%H-%M-%S"), '.docx'))
+report_file = paste0(output_dir, '/', country_ISO, '-', survey_year, '_Combined_Narrative_Report_', format(Sys.time(), "%d-%b-%y_%H-%M-%S"), '.docx')
+print(combined_report, target = report_file)
+
+# List the places highlighted in yellow, which need the authors' attention
+if (nrow(attention_items) > 0) {
+  attention_items = unique(attention_items)
+  message("\nThe report has text highlighted in yellow that needs your attention (",
+          nrow(attention_items), " places) in ", basename(report_file), ":\n",
+          paste0("  - ", attention_items$chapter,
+                 ifelse(nzchar(attention_items$part), paste0(" > ", attention_items$part), ""),
+                 collapse = "\n"))
+} else {
+  message("\nReport saved: ", basename(report_file), " (nothing highlighted for attention).")
+}

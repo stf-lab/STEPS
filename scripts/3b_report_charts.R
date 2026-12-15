@@ -82,6 +82,10 @@ colour_groups = "#2a9d8f"   # age groups and other row stratifiers
 colour_track  = "#e9ecef"   # grey ring / bar background
 colour_text   = "#1f2933"
 colour_muted  = "#6b7785"
+
+# 95% CI lines on bars: TRUE = white where the line runs inside the bar and
+# dark above it; FALSE = one grey line
+ci_white_inside_bars = TRUE
 category_colours = c("#24496b", "#3480a8", "#2a9d8f", "#5cbf95", "#e3b04b", "#d9705a", "#9b7bb5", "#8c96a3")
 cascade_colours  = c("#24496b", "#3480a8", "#2a9d8f", "#5cbf95")
 
@@ -182,20 +186,136 @@ values_text = function(labels, est, lo, hi, unit = "%") {
          collapse = "; ")
 }
 
+# -----------------------------------------------------------
+# Rounded shapes (drawn as plain polygons, so they look the same in EMF and PNG)
+# -----------------------------------------------------------
+
+# Bars with rounded corners: one polygon per bar. rx and ry are the corner
+# radius across and up (in data units); top_only rounds only the value end.
+rounded_bars = function(x, width, ymin, ymax, rx, ry, top_only = TRUE) {
+  a = seq(0, pi / 2, length.out = 8)
+  do.call(rbind, lapply(seq_along(x), function(i) {
+    x0 = x[i] - width / 2
+    x1 = x[i] + width / 2
+    h = ymax[i] - ymin[i]
+    if (is.na(h) || h <= 0) return(NULL)
+    cx = min(rx, width / 2)
+    cy = min(ry, if (top_only) h else h / 2)
+    top = data.frame(x = c(x1 - cx + cx * cos(a), x0 + cx - cx * sin(a)),
+                     y = c(ymax[i] - cy + cy * sin(a), ymax[i] - cy + cy * cos(a)))
+    bottom = if (top_only) data.frame(x = c(x0, x1), y = ymin[i]) else
+      data.frame(x = c(x0 + cx - cx * cos(a), x1 - cx + cx * sin(a)),
+                 y = c(ymin[i] + cy - cy * sin(a), ymin[i] + cy - cy * cos(a)))
+    cbind(rbind(top, bottom), bar = i)
+  }))
+}
+
+# Horizontal version (bars along x, rounded at both ends)
+rounded_hbars = function(y, height, xmin, xmax, rx, ry) {
+  b = rounded_bars(y, height, xmin, xmax, ry, rx, top_only = FALSE)
+  if (is.null(b)) return(NULL)
+  data.frame(x = b$y, y = b$x, bar = b$bar)
+}
+
+# Part of a ring, clockwise from 12 o'clock, for a share (0-1) of the circle,
+# with round ends. Points (x, y) for geom_polygon.
+ring_arc = function(share, r_in = 0.76, r_out = 1, round_ends = TRUE, n = 120) {
+  share = min(max(share, 0), 1)
+  if (share == 0) return(NULL)
+  half = (r_out - r_in) / 2
+  r_mid = (r_in + r_out) / 2
+  total = 2 * pi * share
+  cap = if (round_ends && share < 1) half / r_mid else 0   # angle taken by a round end
+  if (total <= 2 * cap) {
+    # Too small for an arc: a dot at the start
+    a = seq(0, 2 * pi, length.out = 30)
+    return(data.frame(x = r_mid * sin(total / 2) + half * cos(a),
+                      y = r_mid * cos(total / 2) + half * sin(a)))
+  }
+  t0 = cap
+  t1 = total - cap
+  t = seq(t0, t1, length.out = n)
+  outer = data.frame(x = r_out * sin(t), y = r_out * cos(t))
+  inner = data.frame(x = r_in * sin(rev(t)), y = r_in * cos(rev(t)))
+  if (cap == 0) return(rbind(outer, inner))
+  # Round ends: half circles around the two ends of the arc's middle line
+  s = seq(0, pi, length.out = 20)
+  end_cap = data.frame(x = r_mid * sin(t1) + half * sin(t1 + s), y = r_mid * cos(t1) + half * cos(t1 + s))
+  start_cap = data.frame(x = r_mid * sin(t0) - half * sin(t0 + s), y = r_mid * cos(t0) - half * cos(t0 + s))
+  rbind(outer, end_cap, inner, start_cap)
+}
+
+# Grey full ring (two halves that overlap a little, so no polygon with a
+# hole is needed and no seam shows)
+ring_track = function(r_in = 0.76, r_out = 1) {
+  t1 = seq(-0.02, pi + 0.02, length.out = 90)
+  t2 = seq(pi - 0.02, 2 * pi + 0.02, length.out = 90)
+  rbind(data.frame(half = 1, x = c(r_out * sin(t1), r_in * sin(rev(t1))), y = c(r_out * cos(t1), r_in * cos(rev(t1)))),
+        data.frame(half = 2, x = c(r_out * sin(t2), r_in * sin(rev(t2))), y = c(r_out * cos(t2), r_in * cos(rev(t2)))))
+}
+
+# 95% CI lines (vertical line with short caps) for bars at positions x.
+# With ci_white_inside_bars the part inside the bar is white, the rest dark.
+ci_lines = function(dat, x, half_w) {
+  ok = !is.na(dat$ci_low) & !is.na(dat$ci_high)
+  d = data.frame(x = x[ok], lo = dat$ci_low[ok], hi = dat$ci_high[ok], est = dat$estimate[ok])
+  if (!"panel" %in% names(dat)) d$dummy = 1 else d$panel = dat$panel[ok]
+  if (nrow(d) == 0) return(list())
+  if (!ci_white_inside_bars) {
+    seg = rbind(data.frame(d, x0 = d$x, x1 = d$x, y0 = d$lo, y1 = d$hi),
+                data.frame(d, x0 = d$x - half_w, x1 = d$x + half_w, y0 = d$lo, y1 = d$lo),
+                data.frame(d, x0 = d$x - half_w, x1 = d$x + half_w, y0 = d$hi, y1 = d$hi))
+    return(list(geom_segment(data = seg, aes(x = x0, xend = x1, y = y0, yend = y1),
+                             linewidth = 0.3, colour = colour_muted, inherit.aes = FALSE)))
+  }
+  inside_top = pmin(d$hi, d$est)
+  outside_bottom = pmax(d$lo, d$est)
+  seg = rbind(
+    data.frame(d, x0 = d$x, x1 = d$x, y0 = d$lo, y1 = inside_top, line = "white")[d$lo < d$est, ],
+    data.frame(d, x0 = d$x, x1 = d$x, y0 = outside_bottom, y1 = d$hi, line = colour_text)[d$hi > d$est, ],
+    data.frame(d, x0 = d$x - half_w, x1 = d$x + half_w, y0 = d$lo, y1 = d$lo,
+               line = ifelse(d$lo < d$est, "white", colour_text)),
+    data.frame(d, x0 = d$x - half_w, x1 = d$x + half_w, y0 = d$hi, y1 = d$hi,
+               line = ifelse(d$hi < d$est, "white", colour_text)))
+  list(geom_segment(data = seg, aes(x = x0, xend = x1, y = y0, yend = y1, colour = line),
+                    linewidth = 0.4, inherit.aes = FALSE),
+       scale_colour_identity())
+}
+
+# Bar values in large bold: inside the top of the bar (white, on a box in
+# the bar's colour that hides the CI line there) when the bar is tall enough,
+# otherwise above the upper end of the CI line. y_range = top of the axis;
+# min_share = share of it a bar needs to hold its value inside.
+bar_values = function(dat, labels, y_range, min_share) {
+  dat$value_label = labels
+  dat$inside = !is.na(dat$estimate) & dat$estimate >= min_share * y_range
+  dat$above_y = pmax(dat$ci_high, dat$estimate, na.rm = TRUE)
+  list(
+    geom_label(data = dat[dat$inside, ], aes(y = estimate, label = value_label, fill = bar_colour),
+               vjust = 1.15, size = 3.8, fontface = "bold", colour = "white", label.size = 0,
+               label.padding = unit(0.1, "lines"), label.r = unit(0.05, "lines")),
+    geom_text(data = dat[!dat$inside, ], aes(y = above_y, label = value_label),
+              vjust = -0.45, size = 3.8, fontface = "bold", colour = colour_text))
+}
+
 # Bars with 95% CI by row stratifier (age group ...); also used alone for
 # means and medians
 make_group_bars = function(dat, is_percent, show_axis_title = TRUE) {
   unit = if (is_percent) "%" else ""
   y_top = max(c(dat$estimate, dat$ci_high), na.rm = TRUE)
+  # Bar shapes with rounded tops, at each bar's position within its panel
+  dat = dat %>% group_by(panel) %>% mutate(pos = match(category, unique(category))) %>% ungroup()
+  shapes = rounded_bars(dat$pos, 0.62, rep(0, nrow(dat)), dat$estimate, rx = 0.07, ry = y_top * 0.04)
+  shapes$panel = dat$panel[shapes$bar]
+  shapes$bar_colour = dat$bar_colour[shapes$bar]
   ggplot(dat, aes(x = category, y = estimate)) +
-    geom_col(aes(fill = bar_colour), width = 0.62) +
-    geom_errorbar(aes(ymin = ci_low, ymax = ci_high), width = 0.15,
-                  linewidth = 0.35, colour = colour_text, na.rm = TRUE) +
-    geom_text(aes(y = pmax(ci_high, estimate, na.rm = TRUE), label = pct(estimate, unit)),
-              vjust = -0.7, size = 2.9, fontface = "bold", colour = colour_text) +
+    geom_blank() +
+    geom_polygon(data = shapes, aes(x = x, y = y, group = bar, fill = bar_colour)) +
+    ci_lines(dat, dat$pos, 0.075) +
+    bar_values(dat, pct(dat$estimate, unit), y_top * 1.25, min_share = 0.24) +
     facet_grid(. ~ panel, scales = "free_x", space = "free_x", switch = "x") +
     scale_fill_identity() +
-    scale_y_continuous(limits = c(0, y_top * 1.18), expand = expansion(mult = c(0, 0))) +
+    scale_y_continuous(limits = c(0, y_top * 1.25), expand = expansion(mult = c(0, 0))) +
     labs(x = NULL, y = if (show_axis_title && is_percent) "Percentage (%)" else NULL) +
     theme_minimal(base_size = 9) +
     theme(panel.grid = element_blank(),
@@ -214,12 +334,19 @@ make_group_bars = function(dat, is_percent, show_axis_title = TRUE) {
 make_sex_doughnuts = function(dat) {
   dat = dat %>% mutate(strip = paste0(category, "\n", ci_text(ci_low, ci_high)))
   dat$strip = factor(dat$strip, levels = dat$strip)
-  ggplot(dat) +
-    geom_rect(aes(xmin = 3, xmax = 4, ymin = 0, ymax = 100), fill = colour_track) +
-    geom_rect(aes(xmin = 3, xmax = 4, ymin = 0, ymax = estimate, fill = bar_colour)) +
-    geom_text(aes(x = 0, y = 0, label = pct(estimate)), size = 6, fontface = "bold", colour = colour_text) +
-    coord_polar(theta = "y") +
-    xlim(0, 4) +
+  # Grey ring with the value as a coloured arc with round ends
+  track = do.call(rbind, lapply(seq_len(nrow(dat)), function(i) cbind(ring_track(), strip = dat$strip[i])))
+  track$group = paste(track$strip, track$half)
+  arcs = do.call(rbind, lapply(seq_len(nrow(dat)), function(i) {
+    a = ring_arc(dat$estimate[i] / 100)
+    if (is.null(a)) NULL else cbind(a, strip = dat$strip[i], bar_colour = dat$bar_colour[i])
+  }))
+  p = ggplot(dat) +
+    geom_polygon(data = track, aes(x = x, y = y, group = group), fill = colour_track)
+  if (!is.null(arcs)) p = p + geom_polygon(data = arcs, aes(x = x, y = y, group = strip, fill = bar_colour))
+  p +
+    geom_text(aes(x = 0, y = 0, label = pct(estimate)), size = 5.2, fontface = "bold", colour = colour_text) +
+    coord_fixed(xlim = c(-1.05, 1.05), ylim = c(-1.05, 1.05)) +
     facet_wrap(~ strip, nrow = 1, strip.position = "bottom") +
     scale_fill_identity() +
     chart_theme +
@@ -255,13 +382,13 @@ make_cascade = function(dat, condition) {
               dat[, c("category", "estimate", "ci_low", "ci_high")])
   dat$category = factor(dat$category, levels = dat$category)
   dat$bar_colour = rep(cascade_colours, length.out = nrow(dat))
+  shapes = rounded_bars(seq_len(nrow(dat)), 0.72, rep(0, nrow(dat)), dat$estimate, rx = 0.07, ry = 4)
+  shapes$bar_colour = dat$bar_colour[shapes$bar]
   ggplot(dat, aes(x = category, y = estimate)) +
-    geom_col(aes(fill = bar_colour), width = 0.72) +
-    geom_errorbar(aes(ymin = ci_low, ymax = ci_high), width = 0.12, linewidth = 0.4,
-                  colour = colour_text, na.rm = TRUE) +
-    geom_text(aes(y = pmax(ci_high, estimate, na.rm = TRUE),
-                  label = ifelse(estimate == 100, "100%", pct(estimate))),
-              vjust = -0.6, size = 3.6, fontface = "bold", colour = colour_text) +
+    geom_blank() +
+    geom_polygon(data = shapes, aes(x = x, y = y, group = bar, fill = bar_colour)) +
+    ci_lines(dat, seq_len(nrow(dat)), 0.06) +
+    bar_values(dat, ifelse(dat$estimate == 100, "100%", pct(dat$estimate)), 115, min_share = 0.14) +
     scale_fill_identity() +
     scale_y_continuous(limits = c(0, 115), breaks = c(0, 25, 50, 75, 100),
                        labels = function(x) paste0(x, "%"), expand = expansion(mult = c(0, 0))) +
@@ -274,12 +401,131 @@ make_cascade = function(dat, condition) {
           plot.margin = margin(6, 4, 4, 4))
 }
 
+# Break a long label over lines of about 14 characters
+wrap_label = function(x) vapply(x, function(v) paste(strwrap(v, width = 14), collapse = "\n"), "")
+
+# Labels for the people who drop out of the cascade: "Not previously diagnosed" ...
+not_label = function(x) paste("Not", paste0(tolower(substr(x, 1, 1)), substr(x, 2, nchar(x))))
+
+# Cascade steps as nested shares of everyone with the condition (each step
+# can be no larger than the one before)
+nested_steps = function(dat) {
+  est = pmin(pmax(dat$estimate, 0), 100)
+  for (k in seq_along(est)[-1]) est[k] = min(est[k], est[k - 1])
+  est
+}
+
+# Care cascade as a flow (Sankey) diagram: everyone with the condition splits
+# into diagnosed / not diagnosed, the diagnosed into treated / not treated,
+# the treated into controlled / not controlled
+make_cascade_sankey = function(dat, condition) {
+  est = nested_steps(dat)
+  n = length(est)
+  gap = 9                                   # space between the two boxes of a column
+  node_w = 0.07                             # half the width of a box
+  # Boxes: column, top and bottom (from the top, 0 = top), label, main path or not
+  nodes = data.frame(col = 1, top = 0, bottom = 100, main = TRUE,
+                     label = paste0(wrap_label(first_upper(condition)), "\n100%"))
+  flows = NULL
+  prev_top = 0
+  prev_size = 100
+  for (k in seq_len(n)) {
+    yes = est[k]
+    no = prev_size - yes
+    yes_top = prev_top
+    no_top = prev_top + yes + gap
+    nodes = rbind(nodes,
+      data.frame(col = k + 1, top = yes_top, bottom = yes_top + yes, main = TRUE,
+                 label = paste0(wrap_label(dat$category[k]), "\n", pct(est[k]),
+                                ifelse(is.na(dat$ci_low[k]), "", paste0("\n", ci_text(dat$ci_low[k], dat$ci_high[k]))))),
+      data.frame(col = k + 1, top = no_top, bottom = no_top + no, main = FALSE,
+                 label = paste0(wrap_label(not_label(dat$category[k])), "\n", pct(no))))
+    # Flows leave the previous main box: top part goes on, bottom part drops out
+    flows = rbind(flows,
+      data.frame(id = 2 * k - 1, from_col = k, s_top = prev_top, s_bottom = prev_top + yes,
+                 t_top = yes_top, t_bottom = yes_top + yes, main = TRUE),
+      data.frame(id = 2 * k, from_col = k, s_top = prev_top + yes, s_bottom = prev_top + prev_size,
+                 t_top = no_top, t_bottom = no_top + no, main = FALSE))
+    prev_size = yes
+  }
+  # Ribbon shapes: smooth S-curves between the boxes
+  t = seq(0, 1, length.out = 40)
+  s = t * t * (3 - 2 * t)
+  ribbons = do.call(rbind, lapply(seq_len(nrow(flows)), function(i) {
+    f = flows[i, ]
+    x = f$from_col + node_w + t * (1 - 2 * node_w)
+    data.frame(id = f$id, main = f$main,
+               x = c(x, rev(x)),
+               y = -c(f$s_top + (f$t_top - f$s_top) * s, rev(f$s_bottom + (f$t_bottom - f$s_bottom) * s)))
+  }))
+  nodes$fill = ifelse(nodes$main, cascade_colours[pmin(nodes$col, length(cascade_colours))], "#c5ccd3")
+  ribbons$fill = ifelse(ribbons$main, "#2a9d8f", "#c5ccd3")
+  ggplot() +
+    geom_polygon(data = ribbons, aes(x = x, y = y, group = id, fill = fill), alpha = 0.35) +
+    geom_rect(data = nodes, aes(xmin = col - node_w, xmax = col + node_w, ymin = -bottom, ymax = -top, fill = fill)) +
+    # Labels right of each box (left of the first one)
+    geom_text(data = nodes, aes(x = ifelse(col == 1, col - node_w - 0.04, col + node_w + 0.04),
+                                y = -(top + bottom) / 2, label = label, hjust = ifelse(col == 1, 1, 0)),
+              size = 2.6, lineheight = 0.9, colour = colour_text) +
+    scale_fill_identity() +
+    scale_x_continuous(limits = c(0.2, n + 1.75), expand = expansion(0)) +
+    scale_y_continuous(expand = expansion(mult = c(0.02, 0.02))) +
+    chart_theme
+}
+
+# Rounded rectangle (corner radius rx across, ry up) as polygon points
+rounded_rect = function(xmin, xmax, ymin, ymax, rx, ry, id) {
+  rx = min(rx, (xmax - xmin) / 2)
+  ry = min(ry, (ymax - ymin) / 2)
+  a = seq(0, pi / 2, length.out = 10)
+  data.frame(id = id,
+             x = c(xmax - rx + rx * cos(a), xmin + rx - rx * sin(a), xmin + rx - rx * cos(a), xmax - rx + rx * sin(a)),
+             y = c(ymax - ry + ry * sin(a), ymax - ry + ry * cos(a), ymin + ry - ry * sin(a), ymin + ry - ry * cos(a)))
+}
+
+# Care cascade as a descending funnel: one centred rounded bar per step,
+# each as wide as its share of everyone with the condition
+make_cascade_funnel = function(dat, condition) {
+  est = c(100, nested_steps(dat))
+  labels = c(first_upper(condition), dat$category)
+  ci = c("", ci_text(dat$ci_low, dat$ci_high))
+  n = length(est)
+  bar_h = 0.62
+  y = rev(seq_len(n))                          # first step on top
+  bars = do.call(rbind, lapply(seq_len(n), function(i)
+    rounded_rect(-est[i] / 2, est[i] / 2, y[i] - bar_h / 2, y[i] + bar_h / 2, rx = 2.2, ry = 0.12, id = i)))
+  bars$fill = cascade_colours[pmin(bars$id, length(cascade_colours))]
+  # Light funnel shape joining each bar to the next
+  joins = do.call(rbind, lapply(seq_len(n - 1), function(i)
+    data.frame(id = i, x = c(-est[i] / 2, est[i] / 2, est[i + 1] / 2, -est[i + 1] / 2),
+               y = c(y[i] - bar_h / 2, y[i] - bar_h / 2, y[i + 1] + bar_h / 2, y[i + 1] + bar_h / 2))))
+  text_dat = data.frame(y = y, label = labels, value = c("100%", pct(est[-1])), ci = ci, inside = est >= 14)
+  ggplot() +
+    geom_polygon(data = joins, aes(x = x, y = y, group = id), fill = colour_track) +
+    geom_polygon(data = bars, aes(x = x, y = y, group = id, fill = fill)) +
+    geom_text(data = text_dat, aes(x = -53, y = y, label = label), hjust = 1, size = 3.1, colour = colour_text) +
+    geom_text(data = text_dat[text_dat$inside, ], aes(x = 0, y = y, label = value),
+              size = 3.4, fontface = "bold", colour = "white") +
+    geom_text(data = text_dat[!text_dat$inside, ], aes(x = 0, y = y + bar_h / 2 + 0.02, label = value),
+              vjust = 0, size = 3.4, fontface = "bold", colour = colour_text) +
+    geom_text(data = text_dat, aes(x = 53, y = y, label = ci), hjust = 0, size = 2.7, colour = colour_muted) +
+    scale_fill_identity() +
+    scale_x_continuous(limits = c(-100, 100), expand = expansion(0)) +
+    scale_y_continuous(limits = c(0.5, n + 0.5), expand = expansion(0)) +
+    chart_theme
+}
+
 # Overview: one progress bar per risk factor (both sexes)
 make_overview = function(dat) {
   dat = dat %>% mutate(label = factor(label, levels = rev(label)))
+  # Progress bars with round ends: grey track to 100, value on top
+  ypos = as.numeric(dat$label)
+  track = rounded_hbars(ypos, 0.32, rep(0, nrow(dat)), rep(100, nrow(dat)), rx = 1.2, ry = 0.16)
+  value = rounded_hbars(ypos, 0.32, rep(0, nrow(dat)), pmax(dat$estimate, 2.4), rx = 1.2, ry = 0.16)
   ggplot(dat, aes(y = label)) +
-    geom_col(aes(x = 100), fill = colour_track, width = 0.32) +
-    geom_col(aes(x = estimate), fill = colour_total, width = 0.32) +
+    geom_blank() +
+    geom_polygon(data = track, aes(x = x, y = y, group = bar), fill = colour_track) +
+    geom_polygon(data = value, aes(x = x, y = y, group = bar), fill = colour_total) +
     geom_text(aes(x = 0, label = label), hjust = 0, nudge_y = 0.42, size = 3, colour = colour_text) +
     geom_text(aes(x = 100, label = pct(estimate)), hjust = 1, nudge_y = 0.42, size = 3,
               fontface = "bold", colour = colour_text) +
@@ -364,12 +610,30 @@ for (sec in unique(reporting_matrix$section_title)) {
       if (!is.null(cascade) && nrow(cascade) >= 2) {
         condition = trimws(sub(".*among those with\\s+", "", clean_fig_title(care$factsheet_desc[1])$title,
                                ignore.case = TRUE))
-        save_figure(make_cascade(cascade, condition), 8.5,
+        save_figure(make_cascade(cascade, condition), 6.5,
                     title = paste0("Care cascade among people with ", condition),
                     subtitle = "", sec = sec, sub = sub,
                     shows = paste0("among people with ", condition,
                                    " (100%), the percentage diagnosed, on treatment and controlled, both sexes, with 95% confidence intervals"),
                     key_values = values_text(cascade$category, cascade$estimate, cascade$ci_low, cascade$ci_high))
+        # The same cascade drawn two other ways: a flow (Sankey) diagram for
+        # blood pressure and a descending funnel for diabetes
+        if (grepl("hypertension|blood pressure", condition, ignore.case = TRUE)) {
+          save_figure(make_cascade_sankey(cascade, condition), 9.5,
+                      title = paste0("Care cascade among people with ", condition, " (flow diagram)"),
+                      subtitle = "", sec = sec, sub = sub,
+                      shows = paste0("how people with ", condition,
+                                     " split at each step: diagnosed or not, on treatment or not, controlled or not (both sexes)"),
+                      key_values = values_text(cascade$category, cascade$estimate, cascade$ci_low, cascade$ci_high))
+        }
+        if (grepl("diabetes|glucose", condition, ignore.case = TRUE)) {
+          save_figure(make_cascade_funnel(cascade, condition), 7,
+                      title = paste0("Care cascade among people with ", condition, " (funnel)"),
+                      subtitle = "", sec = sec, sub = sub,
+                      shows = paste0("among people with ", condition,
+                                     " (100%), the shrinking share diagnosed, on treatment and controlled (both sexes)"),
+                      key_values = values_text(cascade$category, cascade$estimate, cascade$ci_low, cascade$ci_high))
+        }
       }
       sub_matrix = sub_matrix[!is_care, ]
     }
@@ -424,13 +688,13 @@ for (sec in unique(reporting_matrix$section_title)) {
 
         if (is_percent && nrow(group_dat) > 0) {
           p = patchwork::wrap_plots(make_sex_doughnuts(sex_dat), make_group_bars(group_dat, TRUE, FALSE),
-                                    ncol = 1, heights = c(1, 0.85)) +
+                                    ncol = 1, heights = c(1, 1)) +
               patchwork::plot_annotation(theme = theme(plot.background = transparent))
-          height = 12
+          height = 8.5
         } else if (is_percent) {
-          p = make_sex_doughnuts(sex_dat); height = 6
+          p = make_sex_doughnuts(sex_dat); height = 4.5
         } else {
-          p = make_group_bars(dat, FALSE); height = 8
+          p = make_group_bars(dat, FALSE); height = 6
         }
         unit = if (is_percent) "%" else ""
         save_figure(p, height, title = titles$title, subtitle = titles$subtitle, sec = sec, sub = sub,
