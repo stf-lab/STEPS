@@ -26,7 +26,8 @@ this file together with the change itself.
   loading them (devEMF, pdftools and magick are new).
 - Infographic pages fill the whole A4 page: the white border is cut off,
   the picture is enlarged to the page edges (not stretched) and any space
-  left is filled with the infographic's background colour.
+  left is filled with the infographic's background colour. In Word the picture is placed at the
+  page corner at exactly A4 size, so no white strip is left at the bottom.
 - Charts are EMF only (vector, transparent background); "Age group (years)"
   sits under the bars. Each infographic sheet is exported on its own and
   the console lists every sheet as printed or FAILED. Fixed the page number

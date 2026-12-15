@@ -4,6 +4,8 @@ backup/
 .Rhistory
 .DS_Store
 
+STEPS.Rproj
+CHANGELOG.md
 
 .Rproj.user
 .Renviron

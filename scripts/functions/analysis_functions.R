@@ -3261,7 +3261,7 @@ add_infographic_page = function(doc, png_file, first_in_document = FALSE) {
     # copy of the template's page layout and footers
     doc = body_add_par(doc, "@@STEPS_END_TEXT_SECTION@@", pos = "after")
   }
-  doc = body_add_fpar(doc, fpar(external_img(png_file, width = 8.26, height = 11.66),
+  doc = body_add_fpar(doc, fpar(external_img(png_file, width = 8.27, height = 11.69),
                                 fp_p = fp_par(padding = 0, line_spacing = 1)), pos = "after")
   empty_footer = block_list(fpar(""))
   body_end_block_section(doc, block_section(prop_section(
@@ -3269,6 +3269,37 @@ add_infographic_page = function(doc, png_file, first_in_document = FALSE) {
     page_margins = page_mar(bottom = 0, top = 0, right = 0, left = 0, header = 0, footer = 0, gutter = 0),
     type = "nextPage",
     footer_default = empty_footer, footer_even = empty_footer, footer_first = empty_footer)))
+}
+
+# -----------------------------------------------------------
+# Function: page_picture
+# Turns the picture in a paragraph into one that covers the whole A4 page
+# (anchored at the page corner, behind text, exact page size)
+# -----------------------------------------------------------
+page_picture = function(p) {
+  wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+  inline = xml2::xml_find_first(p, ".//*[local-name()='inline']")
+  if (inherits(inline, "xml_missing")) return(invisible(NULL))
+  for (node in xml2::xml_find_all(p, ".//*[local-name()='extent' or local-name()='ext'][@cx]")) {
+    xml2::xml_set_attr(node, "cx", as.character(11906 * 635))
+    xml2::xml_set_attr(node, "cy", as.character(16838 * 635))
+  }
+  extent = xml2::xml_find_first(inline, "./*[local-name()='extent']")
+  anchor = xml2::read_xml(paste0(
+    '<wp:anchor xmlns:wp="', wp, '" distT="0" distB="0" distL="0" distR="0" simplePos="0" ',
+    'relativeHeight="0" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1">',
+    '<wp:simplePos x="0" y="0"/>',
+    '<wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH>',
+    '<wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>',
+    '<wp:extent cx="', 11906 * 635, '" cy="', 16838 * 635, '"/>',
+    '<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/></wp:anchor>'))
+  # Keep the picture itself (name, size, image) after the wrap setting
+  for (child in xml2::xml_children(inline)) {
+    if (xml2::xml_name(child) %in% c("extent", "effectExtent")) next
+    xml2::xml_add_child(anchor, child)
+  }
+  xml2::xml_replace(inline, anchor)
+  invisible(NULL)
 }
 
 # -----------------------------------------------------------
@@ -3293,6 +3324,10 @@ finish_infographic_pages = function(doc) {
     ppr = xml2::xml_find_first(pic, "./w:pPr", ns)
     xml2::xml_add_child(ppr, sect)
     xml2::xml_remove(m)
+    # Picture exactly the page size (A4 = 11906 x 16838 twips, 635 EMU per
+    # twip), placed at the page's top-left corner behind the text, so the
+    # page has no white strip whatever room Word keeps for the footer
+    page_picture(pic)
   }
 
   # Section breaks after text: same page layout and footers as the template
@@ -3301,6 +3336,19 @@ finish_infographic_pages = function(doc) {
     xml2::xml_remove(xml2::xml_find_all(m, "./w:r", ns))
     ppr = xml2::xml_find_first(m, "./w:pPr", ns)
     xml2::xml_add_child(ppr, body_sect)
+  }
+
+  # Text after an infographic starts on a new page (the picture sits behind
+  # the text, so a continuous section would print the text over it)
+  for (sect in xml2::xml_find_all(body, "//w:sectPr[not(w:pgMar[@w:top='0'])]", ns)) {
+    type = xml2::xml_find_first(sect, "./w:type", ns)
+    if (inherits(type, "xml_missing")) {
+      pgsz = xml2::xml_find_first(sect, "./w:pgSz", ns)
+      if (inherits(pgsz, "xml_missing")) xml2::xml_add_child(sect, "w:type", "w:val" = "nextPage")
+      else xml2::xml_add_sibling(pgsz, "w:type", "w:val" = "nextPage", .where = "before")
+    } else {
+      xml2::xml_set_attr(type, "w:val", "nextPage")
+    }
   }
 
   # An empty first paragraph (from the template) would push a first
