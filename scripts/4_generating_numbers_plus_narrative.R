@@ -13,6 +13,31 @@ if (!exists("rev_comp_indicator_results") || !exists("report_figures")) {
   source("scripts/3b_report_charts.R", local = TRUE)
 }
 
+# -----------------------------------------------------------
+# Report structure (front matter and opening chapters)
+# -----------------------------------------------------------
+# The combined report is built in this order:
+#   cover page (report title, country, year; full A4 in STEPS green)
+#   table of contents (a Word field: Word offers to update it on opening)
+#   front_matter_pages   one page each, title only, for the team to write
+#   executive summary    one page, drafted by the LLM from the findings
+#                        text it wrote for the result chapters below
+#   intro_chapters       numbered chapters, title only (1., 2., 3.)
+#   result chapters      one per section of the input matrix, numbered on
+#                        after the intro chapters (4., 5., ...)
+#   reference list
+# To add, remove or rename a title-only page or chapter, edit these lists.
+front_matter_pages = c("Foreword", "Acknowledgements")
+intro_chapters = c("Introduction", "WHO STEPS Survey", "Survey Methodology")
+toc_levels = 2              # heading levels listed in the table of contents
+steps_green = "#339966"     # cover page colour (same green as the fact sheet)
+
+# Report title on the cover: report_title in survey_config.R, or
+# "<country> STEPS Survey <year>" when that is empty
+if (!exists("report_title") || !nzchar(report_title)) {
+  report_title = paste(country, "STEPS Survey", survey_year)
+}
+
 # Full-page infographics made by script 5 (outputs/infographics); none if
 # script 5 has not been run or Excel was not available
 if (!exists("infographic_pages")) infographic_pages = NULL
@@ -42,6 +67,7 @@ i = NULL
 sect_no = 1
 #all_references = NULL
 all_background_texts = NULL
+all_findings_texts = NULL   # findings text the LLM writes, for the executive summary
 # -----------------------------------------------------------
 # Loop through each report section to generate narrative reports
 # -----------------------------------------------------------
@@ -371,6 +397,11 @@ for(i in unique(reporting_matrix$section_title))
       tanslated_sub_header = llm_translate(j)
     }else{tanslated_sub_header = j}
     
+    # Keep the findings text for the executive summary (written after all sections)
+    all_findings_texts = c(all_findings_texts,
+                           paste0(translated_section_header, " - ", tanslated_sub_header, ":\n",
+                                  complete_narrative))
+
     #
     sec_doc = sec_doc %>% body_add_par(tanslated_sub_header, style = "heading 3")
     #
@@ -418,14 +449,116 @@ for(i in unique(reporting_matrix$section_title))
   #all_references = c(all_references, translated_ref)
 }
 
+##---------------------------------------------------------
+## Executive summary, drafted from the findings text written above
+##---------------------------------------------------------
+# The LLM gets only the findings text it wrote for the result chapters
+# (no tables), so it can only summarise what the report says. Afterwards R
+# checks that every number in the summary appears in that text; if not, the
+# LLM gets one chance to correct it, and any number still not found is
+# flagged in red under the summary for the authors to check.
+
+findings_text = paste(all_findings_texts, collapse = "\n\n")
+
+summary_prompt = paste0(
+  "Below is the findings text of a WHO STEPS survey report on noncommunicable disease risk factors in ",
+  country, " (", survey_year, "), chapter by chapter.\n\n",
+  findings_text, "\n\n",
+  "Task: write the executive summary of this report in ", language, ".\n",
+  "Instructions:\n",
+  "1. It must fit on one A4 page: 300 to 400 words, in 4 to 6 short paragraphs separated by blank lines.\n",
+  "2. Open with one sentence on the survey (WHO STEPS survey, ", country, ", ", survey_year, "), then give the ",
+  "most important findings across the risk factors and conditions, and end with the main message for policy.\n",
+  "3. Use only facts and numbers that appear in the text above, written exactly as they appear there. ",
+  "Do not calculate, round, combine or invent any number.\n",
+  "4. Do not cite figures, tables or chapters, and do not add references.\n",
+  "5. Do not use headings, bullet points, bold or other formatting. Output only the summary text, ",
+  "without any introduction or comment."
+)
+executive_summary = llm_wrapper_connect(enc2utf8(summary_prompt))
+
+# Number check: every number in the summary must be in the findings text
+# (or be the survey year)
+check_source = paste(findings_text, survey_year)
+wrong_numbers = unmatched_numbers(executive_summary, check_source)
+if (length(wrong_numbers) > 0) {
+  message("Executive summary: numbers not found in the report text (", paste(wrong_numbers, collapse = ", "),
+          "); asking the LLM to correct them.")
+  executive_summary = llm_wrapper_connect(enc2utf8(paste0(
+    summary_prompt, "\n\nA first draft of the summary was:\n\n", executive_summary, "\n\n",
+    "These numbers in that draft do not appear in the report text: ", paste(wrong_numbers, collapse = ", "),
+    ". Rewrite the summary using only numbers that appear in the report text. Output only the summary.")))
+  wrong_numbers = unmatched_numbers(executive_summary, check_source)
+}
+if (length(wrong_numbers) > 0) {
+  warning("Executive summary still quotes numbers not found in the report text: ",
+          paste(wrong_numbers, collapse = ", "), ". They are flagged in the report.", call. = FALSE)
+}
+
+##---------------------------------------------------------
+## Headings of the front matter and opening chapters
+##---------------------------------------------------------
+# Translated by the LLM when the report language is not English
+translate_title = function(x) if (language != 'english') llm_translate(x) else x
+translated_toc_header = translate_title("Table of Contents")
+translated_summary_header = translate_title("Executive Summary")
+translated_front_matter = vapply(front_matter_pages, translate_title, character(1))
+translated_intro_chapters = vapply(intro_chapters, translate_title, character(1))
+cover_title = if (language != 'english') llm_translate(report_title) else report_title
+
 #####
-## Combine all section reports into one document
+## Combine everything into one document
+#####
+combined_report = officer::read_docx('templates/section_template.docx')
+
+# Cover page (full A4, green, no margins or page number)
+combined_report = add_cover_page(combined_report, cover_title, country, survey_year,
+                                 png_file = file.path(temp_dir, "cover_page.png"), colour = steps_green)
+
+# Table of contents. The title is not a heading, so it is not listed in
+# the table itself. The table is a Word field: Word asks to update it when
+# the report is opened (or right-click it > Update Field).
+combined_report = combined_report %>%
+  body_add_fpar(fpar(ftext(translated_toc_header, fp_text_lite(font.size = 16, color = "#2F5496")),
+                     fp_p = fp_par(padding.bottom = 12))) %>%
+  body_add_toc(level = toc_levels) %>%
+  body_add_break()
+
+# Title-only pages (Foreword, Acknowledgements), not numbered
+for (page_title in translated_front_matter) {
+  combined_report = add_title_only_page(combined_report, page_title)
+}
+
+# Executive summary, not numbered
+combined_report = add_unnumbered_heading(combined_report, translated_summary_header)
+for (paragraph in strsplit(executive_summary, "\n\\s*\n")[[1]]) {
+  if (nzchar(trimws(paragraph))) {
+    combined_report = body_add_par(combined_report, trimws(paragraph), style = "JustifiedNormal")
+  }
+}
+if (length(wrong_numbers) > 0) {
+  combined_report = body_add_fpar(combined_report, fpar(ftext(
+    paste0("[Check before publishing: these numbers were not found in the report text: ",
+           paste(wrong_numbers, collapse = ", "), "]"),
+    fp_text_lite(italic = TRUE, color = "#C00000"))))
+}
+# Opening chapters, title only, each on a new page. Heading 1 is numbered
+# automatically, so these are 1., 2., 3. and the result chapters below
+# follow on from them. (The last page before the result chapters ends
+# without a page break: each result chapter starts a new page itself.)
+for (k in seq_along(translated_intro_chapters)) {
+  combined_report = combined_report %>%
+    body_add_break() %>%
+    body_add_par(translated_intro_chapters[k], style = "heading 1") %>%
+    body_add_par("", style = "JustifiedNormal")
+}
+
+#####
+## Add the result chapters (section files)
 
 all_section_reports = file.path(folder_path, paste0(seq_along(unique(reporting_matrix$section_title)),
                                                    '_section_file.docx'))
 
-###
-combined_report = officer::read_docx('templates/section_template.docx')
 all_section_titles = unique(reporting_matrix$section_title)
 
 # Loop through each section file and append it. A section with an
@@ -436,10 +569,9 @@ for(k in seq_along(all_section_reports)) {
 
   if (!is.null(section_infographic)) {
     # The page break comes with the infographic page (section breaks)
-    combined_report = add_infographic_page(combined_report, section_infographic,
-                                           first_in_document = (k == 1))
-  } else if (k > 1) {
-    # Add page break between sections
+    combined_report = add_infographic_page(combined_report, section_infographic)
+  } else {
+    # Otherwise start the chapter on a new page
     combined_report = combined_report %>% body_add_break(pos = "after")
   }
 
@@ -458,8 +590,9 @@ for(k in seq_along(all_section_reports)) {
 
 #### Adding reference list
 
-combined_report = combined_report %>%  
-  body_add_par(translated_ref_list,   style = "heading 1")
+# (not a numbered chapter)
+combined_report = combined_report %>% body_add_break() %>%
+  add_unnumbered_heading(translated_ref_list)
 #
 ##---------------------------------------------------------
 ## Generate reference list from background text

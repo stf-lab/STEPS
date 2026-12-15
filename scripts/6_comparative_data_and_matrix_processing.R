@@ -4,12 +4,12 @@
 ############################################################
 
 # The comparison needs the previous survey's data in data_input/
-# (<ISO>_data_for_comparison.xlsx, or the name set in comparison_file in
+# (the file named in data_for_comparison in
 # survey_config.R). The main script skips scripts 6 to 8 without it; stop
 # with a clear message if this script is run on its own.
 if (!file.exists(input_comparison_file)) {
   stop("No comparison data: ", input_comparison_file, " not found. Put the previous survey's ",
-       "data there (or set comparison_file in survey_config.R) to run scripts 6 to 8.", call. = FALSE)
+       "data there (or set data_for_comparison in survey_config.R) to run scripts 6 to 8.", call. = FALSE)
 }
 
 # Dataset from the current survey round

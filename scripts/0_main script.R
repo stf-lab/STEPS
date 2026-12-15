@@ -175,10 +175,9 @@ source("scripts/4_generating_numbers_plus_narrative.R", local = TRUE)
 # Steps 3 and 4: Comparison with the previous survey (scripts 6 to 8)
 ########################################
 # These run only when the previous survey's data is in the survey's
-# data_input folder, named <ISO>_data_for_comparison.xlsx (e.g.
-# TON_data_for_comparison.xlsx), or the name set in comparison_file in
-# survey_config.R. previous_survey_year in survey_config.R must be that
-# survey's year. Without the file the comparison is skipped.
+# data_input folder, under the name set in data_for_comparison in
+# survey_config.R (default "data_for_comparison.xlsx"). previous_survey_year
+# in survey_config.R must be that survey's year. Without the file the comparison is skipped.
 
 if (run_comparison) {
 

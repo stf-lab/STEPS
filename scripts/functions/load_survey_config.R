@@ -16,7 +16,7 @@
 # Input files are found in data_input/ by their names:
 #   <ISO>_data.xlsx, <ISO>_xls_form.xlsx, <ISO>_input_matrix.xlsx and,
 #   only for the comparison (scripts 6 to 8), the previous survey's data:
-#   <ISO>_data_for_comparison.xlsx (or the name set in comparison_file)
+#   the file named in data_for_comparison (default data_for_comparison.xlsx)
 #
 # load_survey_config() reads survey_config.R, checks it, and sets the
 # variables the step scripts use (country, country_ISO, survey_year,
@@ -130,6 +130,9 @@ load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.fr
   s$report_signf = yes_no("report_significance", "Yes")
   s$demog_section_header = as.character(value("demographics_section_header", "Demographics"))
   s$denom_limit = suppressWarnings(as.numeric(value("min_denominator", 100)))
+  # Title on the report's cover page; "" = "<country> STEPS Survey <year>"
+  s$report_title = trimws(as.character(value("report_title", "")))[1]
+  if (is.na(s$report_title)) s$report_title = ""
   if (is.na(s$denom_limit)) problems = c(problems, "min_denominator: must be a number")
 
   # ---- stratifiers ---------------------------------------------------------
@@ -190,12 +193,20 @@ load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.fr
   }
 
   # ---- comparison with the previous survey (scripts 6 to 8) ---------------
-  # comparison_file = "" means the standard name <ISO>_data_for_comparison.xlsx
-  # in data_input/. Scripts 6 to 8 run only when that file is there.
-  comparison_file = trimws(as.character(value("comparison_file", "")))[1]
-  if (is.na(comparison_file) || !nzchar(comparison_file)) comparison_file = paste0(iso, "_data_for_comparison.xlsx")
+  # data_for_comparison names the previous survey's data file in data_input/
+  # (default "data_for_comparison.xlsx"). Scripts 6 to 8 run only when that
+  # file is there.
+  comparison_file = trimws(as.character(value("data_for_comparison", "data_for_comparison.xlsx")))[1]
+  if (is.na(comparison_file) || !nzchar(comparison_file)) comparison_file = "data_for_comparison.xlsx"
   s$input_comparison_file = if (grepl("^([A-Za-z]:)?[/\\\\]", comparison_file)) comparison_file else
     file.path(s$input_dir, comparison_file)
+  # Older survey folders used the name <ISO>_data_for_comparison.xlsx: still accept it
+  old_name = file.path(s$input_dir, paste0(iso, "_data_for_comparison.xlsx"))
+  if (!file.exists(s$input_comparison_file) && file.exists(old_name)) {
+    message("Note: using ", basename(old_name), " as comparison data. Rename it to ",
+            comparison_file, " or set data_for_comparison = \"", basename(old_name), "\" in survey_config.R.")
+    s$input_comparison_file = old_name
+  }
   s$run_comparison = file.exists(s$input_comparison_file)
   if (s$run_comparison && is.na(s$previous_survey_year)) {
     problems = c(problems, paste0("previous_survey_year: must be a number (the year of ",

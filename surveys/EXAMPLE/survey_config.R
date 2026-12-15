@@ -28,6 +28,7 @@ language = "english"
 report_significance = "Yes"   # "Yes" or "No": mention significant changes in the narrative
 demographics_section_header = "Demographics"   # as written in the input matrix
 min_denominator = 100         # estimates with fewer respondents are not shown
+report_title = ""             # title on the report's cover page; "" = "<country> STEPS Survey <survey_year>"
 
 # ---- Stratifiers ----------------------------------------------------
 column_stratifier = c("sex")
@@ -45,15 +46,14 @@ vars_exempt_77_88 = c()       # variables where 77/88 are real values, not missi
 #   <ISO>_data.xlsx                  survey dataset                (required)
 #   <ISO>_xls_form.xlsx              XLSForm questionnaire         (required)
 #   <ISO>_input_matrix.xlsx          indicator matrix              (required)
-#   <ISO>_data_for_comparison.xlsx   previous survey round       (optional, see below)
+# and the previous survey's data, named in data_for_comparison below (optional)
 
 # ---- Comparison with the previous survey (scripts 6 to 8) -----------
 # The comparison runs only when the previous survey's data file is in
-# data_input. Its standard name is <ISO>_data_for_comparison.xlsx, e.g.
-# TON_data_for_comparison.xlsx; leave comparison_file = "" to use that name,
-# or write another file name here. Without the file, scripts 6 to 8 are
-# skipped and the main script says so.
-comparison_file = ""
+# data_input under the name given here (change it to your file's name,
+# e.g. "TON_2017.xlsx"). Without the file, scripts 6 to 8 are skipped and
+# the main script says so. Set previous_survey_year to that survey's year.
+data_for_comparison = "data_for_comparison.xlsx"
 
 # ---- LLM for draft report text (scripts 4 and 7) --------------------
 # use_llm = FALSE writes placeholder text instead of calling the LLM, so the

@@ -3387,3 +3387,84 @@ fix_picture_sizes = function(doc) {
   }
   doc
 }
+
+# ===========================================================
+# Report front matter (script 4): cover page, unnumbered headings,
+# number check of the AI executive summary
+# ===========================================================
+
+# -----------------------------------------------------------
+# Function: add_cover_page
+# Cover page: a full A4 page in STEPS green with no white margins, made the
+# same way as the infographic pages (a green A4 picture behind the text in
+# a zero-margin Word section with no page number). The report title,
+# country and survey year are written on it in white, as Word text, so they
+# can still be edited in Word. Must be the first thing in the document.
+# -----------------------------------------------------------
+add_cover_page = function(doc, title, country, year, png_file, colour = "#339966") {
+  # Plain green A4 picture (same size as the infographic pages)
+  magick::image_write(magick::image_blank(1654, 2339, color = colour), png_file, format = "png")
+
+  white = function(size, bold = FALSE) fp_text_lite(color = "#FFFFFF", font.size = size, bold = bold)
+  # Title, about a third of the way down the page
+  doc = body_add_fpar(doc, fpar(ftext(title, white(36, bold = TRUE)),
+                                fp_p = fp_par(text.align = "center", padding.top = 250, padding.bottom = 40,
+                                              padding.left = 60, padding.right = 60)),
+                      pos = "after")
+  # Line height follows the font size (a long title wraps onto a second line)
+  spacing = xml2::xml_find_first(docx_current_block_xml(doc), ".//*[local-name()='spacing']")
+  if (!inherits(spacing, "xml_missing")) xml2::xml_set_attr(spacing, "w:lineRule", "auto")
+  doc %>%
+    # Country and survey year under it
+    body_add_fpar(fpar(ftext(country, white(22)),
+                       fp_p = fp_par(text.align = "center", padding.bottom = 10))) %>%
+    body_add_fpar(fpar(ftext(as.character(year), white(22)),
+                       fp_p = fp_par(text.align = "center"))) %>%
+    # The green picture behind the text, and the end of the cover's section
+    add_infographic_page(png_file, first_in_document = TRUE)
+}
+
+# -----------------------------------------------------------
+# Function: add_unnumbered_heading
+# Heading 1 in the template is numbered automatically (1., 2., ...), which
+# numbers the chapters. Foreword, acknowledgements, executive summary and
+# the reference list are not chapters: they get the same heading style
+# (so they are listed in the table of contents) with the number switched off.
+# -----------------------------------------------------------
+add_unnumbered_heading = function(doc, text) {
+  doc = body_add_par(doc, text, style = "heading 1", pos = "after")
+  ns = c(w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main")
+  p = docx_current_block_xml(doc)
+  pstyle = xml2::xml_find_first(p, "./w:pPr/w:pStyle", ns)
+  # numId 0 = no numbering for this paragraph (goes right after the style)
+  xml2::xml_add_sibling(pstyle, "w:numPr", .where = "after")
+  numpr = xml2::xml_find_first(p, "./w:pPr/w:numPr", ns)
+  xml2::xml_add_child(numpr, "w:ilvl", "w:val" = "0")
+  xml2::xml_add_child(numpr, "w:numId", "w:val" = "0")
+  doc
+}
+
+# -----------------------------------------------------------
+# Function: add_title_only_page
+# A page with an unnumbered heading and nothing else (e.g. Foreword),
+# for the team to write in Word, followed by a page break
+# -----------------------------------------------------------
+add_title_only_page = function(doc, title) {
+  doc %>% add_unnumbered_heading(title) %>% body_add_par("", style = "JustifiedNormal") %>% body_add_break()
+}
+
+# -----------------------------------------------------------
+# Function: numbers_in_text / unmatched_numbers
+# Numbers quoted in a text (thousands commas removed, "12.5" kept whole),
+# and the numbers in `text` that do not appear anywhere in `source_text`.
+# Used to check that AI text quotes only numbers from the report itself.
+# -----------------------------------------------------------
+numbers_in_text = function(text) {
+  text = paste(text, collapse = "\n")
+  text = gsub("(?<=[0-9]),(?=[0-9]{3}\\b)", "", text, perl = TRUE)
+  unique(regmatches(text, gregexpr("[0-9]+(\\.[0-9]+)?", text))[[1]])
+}
+
+unmatched_numbers = function(text, source_text) {
+  setdiff(numbers_in_text(text), numbers_in_text(source_text))
+}

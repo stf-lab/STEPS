@@ -73,7 +73,7 @@ folders, back them up yourself (for example to OneDrive).
    | `ISO_data.xlsx` | 1b | Current survey dataset |
    | `ISO_xls_form.xlsx` | 1b | XLSForm questionnaire (labels and choices) |
    | `ISO_input_matrix.xlsx` | 1a onwards | Indicator matrix (`indicators` sheet) |
-   | `ISO_data_for_comparison.xlsx` | 6 | Previous survey round (optional). Steps 6 to 8 run only when this file is there; another name can be set in `comparison_file` |
+   | `data_for_comparison.xlsx` | 6 | Previous survey round (optional). Steps 6 to 8 run only when this file is there; its name is set in `data_for_comparison` |
 
 5. Edit the survey's `survey_config.R` in RStudio. It is a short R file that
    only sets values, and each setting is explained in it:
@@ -83,12 +83,13 @@ folders, back them up yourself (for example to OneDrive).
    | `country_iso` | 3-letter ISO code; must match the input file names |
    | `cvd_iso` | Country used for the CVD risk charts; leave `""` to use `country_iso` |
    | `country`, `survey_year`, `previous_survey_year` | Used in titles and the comparative analysis (`previous_survey_year` = year of the comparison data) |
-   | `comparison_file` | `""` = the standard name `<ISO>_data_for_comparison.xlsx` in `data_input/`; or another file name. Without that file, steps 6 to 8 are skipped |
+   | `data_for_comparison` | File name of the previous survey's data in `data_input/` (default `"data_for_comparison.xlsx"`). Without that file, steps 6 to 8 are skipped |
    | `language` | Output language: english, french, arabic, spanish, russian or other |
    | `demographics_section_header` | Name of the demographics section, as written in the matrix |
    | `column_stratifier`, `row_stratifiers`, `row_stratifier_titles` | Table stratifiers (default: sex by age group) |
    | `report_significance` | `"Yes"` or `"No"`: whether to report significance in comparisons |
    | `min_denominator` | Minimum unweighted denominator for an estimate (default 100) |
+   | `report_title` | Title on the report's cover page; `""` = `<country> STEPS Survey <survey_year>` |
    | `vars_exempt_77_88` | Variables where 77 and 88 are real values, not missing codes |
    | `use_llm` | `TRUE` to draft report text with an LLM (needs an API key); `FALSE` writes placeholder text, so everything runs without a key. EXAMPLE has `FALSE`. |
    | `llm_provider`, `llm_model` | Which LLM drafts the text in steps 4 and 7: `"groq"` (default), `"openai"`, `"claude"`, `"gemini"` or `"openrouter"`, and which model (`""` = the provider's default; see step 6) |
@@ -160,7 +161,7 @@ loads the packages and then sources each step in order:
 | 3 | `3_factsheet_generation.R` | Fact sheet (Word) | 1a, 1b |
 | 3b | `3b_report_charts.R` | Numbered charts (Figure 1, 2, ...) of the key fact sheet indicators, as EMF and PNG, in `outputs/charts/` | 1a, 1b |
 | 5 | `5_generating_data_for_infographics.R` | Excel data for the infographics, and each infographic as an A4 page in `outputs/infographics/` (needs Excel on Windows) | 1a, 1b |
-| 4 | `4_generating_numbers_plus_narrative.R` | Report numbers plus a draft narrative per section (uses the LLM), with the charts placed under the text that cites them and an infographic page at the start of each section | 1a, 1b, API key; uses 3b and 5 |
+| 4 | `4_generating_numbers_plus_narrative.R` | Report numbers plus a draft narrative per section (uses the LLM), with the charts placed under the text that cites them and an infographic page at the start of each section; the report opens with a green cover, table of contents, Foreword, Acknowledgements, an LLM executive summary and chapters 1-3 (lists at the top of the script) | 1a, 1b, API key; uses 3b and 5 |
 | 6 | `6_comparative_data_and_matrix_processing.R` | Processes the previous survey and builds comparison matrices | 1a, 1b, comparison data |
 | 7 | `7_comparative_analysis.R` | Comparative report sections (uses the LLM) | 6, API key |
 | 8 | `8_comparative_factsheet.R` | Comparative fact sheet (Word) | 6 |
@@ -170,7 +171,7 @@ of each other; step 4 runs after 3b and 5 because it puts their charts and
 infographic pages into the report (it runs 3b itself if needed), as are 7 and 8 once 6 has run. To produce only some outputs, comment out
 the `source(...)` lines you don't need in the main script. Steps 6 to 8 run
 only when the previous survey's data is in `data_input/` (see
-`comparison_file`); without it the main script prints a message and skips
+`data_for_comparison`); without it the main script prints a message and skips
 them. Without an API key, set `use_llm = FALSE` in `survey_config.R` and
 steps 4 and 7 write placeholder text.
 
