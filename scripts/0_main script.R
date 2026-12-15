@@ -104,7 +104,7 @@ if (file.exists(renviron_file)) readRenviron(renviron_file)
 rm(renviron_file)
 
 ########################################
-# Survey settings (from surveys/<survey>/survey_config.R)
+# Survey settings (from surveys/<survey>/data_input/survey_config.R)
 ########################################
 # All survey-specific settings live in the survey's survey_config.R:
 # country, country_ISO, CVD_ISO, survey_year, previous_survey_year,

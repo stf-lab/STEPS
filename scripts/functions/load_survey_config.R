@@ -5,8 +5,10 @@
 # Every survey has its own folder under surveys/, for example
 #
 #   surveys/Country-2026/
-#     survey_config.R      <- country, ISO code, years, language, stratifiers ...
 #     data_input/          <- the survey's input files (ISO_data.xlsx etc.)
+#       survey_config.R    <- country, ISO code, years, language, stratifiers ...
+#                             (survey_config.R directly in the survey folder,
+#                             as in older survey folders, also works)
 #     outputs/             <- created by the scripts: final outputs only
 #                             (databook, fact sheet, report ...) and the
 #                             picture folders figures/ and infographics/
@@ -25,10 +27,17 @@
 #
 # Used by "0_main script.R".
 
+# Where a survey's settings file is: data_input/survey_config.R, or else
+# survey_config.R directly in the survey folder (older layout)
+survey_config_file = function(survey_dir) {
+  in_data_input = file.path(survey_dir, "data_input", "survey_config.R")
+  ifelse(file.exists(in_data_input), in_data_input, file.path(survey_dir, "survey_config.R"))
+}
+
 # List the survey folders (those that hold a survey_config.R)
 list_surveys = function(surveys_dir = "surveys") {
   folders = list.dirs(surveys_dir, full.names = FALSE, recursive = FALSE)
-  folders[file.exists(file.path(surveys_dir, folders, "survey_config.R"))]
+  folders[file.exists(survey_config_file(file.path(surveys_dir, folders)))]
 }
 
 # Ask which survey to analyse (used when survey_folder is left empty in the main script)
@@ -36,7 +45,7 @@ choose_survey = function(surveys_dir = "surveys") {
   surveys = list_surveys(surveys_dir)
   if (length(surveys) == 0) {
     stop("No survey folders found in ", normalizePath(surveys_dir, mustWork = FALSE),
-         ". Copy surveys/EXAMPLE to a new folder (e.g. surveys/Country-2026) and edit its survey_config.R.",
+         ". Copy surveys/EXAMPLE to a new folder (e.g. surveys/Country-2026) and edit its data_input/survey_config.R.",
          call. = FALSE)
   }
   if (length(surveys) == 1) {
@@ -54,7 +63,7 @@ choose_survey = function(surveys_dir = "surveys") {
 
 load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.frame()) {
   survey_dir = file.path(surveys_dir, survey)
-  config_file = file.path(survey_dir, "survey_config.R")
+  config_file = survey_config_file(survey_dir)
   if (!file.exists(config_file)) {
     stop("Cannot find ", normalizePath(config_file, mustWork = FALSE), ".\n",
          "Survey folders available: ", paste(list_surveys(surveys_dir), collapse = ", "),

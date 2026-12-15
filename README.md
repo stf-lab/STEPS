@@ -18,8 +18,8 @@ STEPS.Rproj                     RStudio project file
 STEPS_data_analysis/
   surveys/                      One folder per survey (only EXAMPLE is in git)
     EXAMPLE/
-      survey_config.R           The survey's settings: country, ISO code, years ...
       data_input/               The survey's input files (small synthetic demo data)
+        survey_config.R         The survey's settings: country, ISO code, years ...
       outputs/                  Created on first run: final outputs only (data book, fact sheet,
                                 report, infographic workbook) plus charts/ and infographics/
       temp/                     Created on first run: intermediate files (emptied each run)
@@ -75,8 +75,10 @@ folders, back them up yourself (for example to OneDrive).
    | `ISO_input_matrix.xlsx` | 1a onwards | Indicator matrix (`indicators` sheet) |
    | `data_for_comparison.xlsx` | 6 | Previous survey round (optional). Steps 6 to 8 run only when this file is there; its name is set in `data_for_comparison` |
 
-5. Edit the survey's `survey_config.R` in RStudio. It is a short R file that
-   only sets values, and each setting is explained in it:
+5. Edit the survey's `data_input/survey_config.R` in RStudio (a
+   `survey_config.R` directly in the survey folder, as in older survey
+   folders, is also found). It is a short R file that only sets values, and
+   each setting is explained in it:
 
    | Setting | Meaning |
    |---|---|
