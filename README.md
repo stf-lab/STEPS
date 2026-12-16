@@ -35,7 +35,6 @@ run_analysis.R                  START HERE: open in RStudio and click Source
 STEPS.Rproj, .Rprofile          RStudio project (optional): opens the main script when double-clicked
 .Renviron.example               Template for .Renviron, the file that holds your LLM API key
 CHANGELOG.md                    What changed in this fork
-fonts/                          Noto Sans, the report font (install once, see Setup)
 SURVEYS/                        One folder per survey (only EXAMPLE is in git)
   EXAMPLE/
     data_input/                 Inputs: data, XLS form, indicator matrix, survey_config.R,
@@ -67,11 +66,7 @@ folders, back them up yourself (for example to OneDrive).
 1. Install R, RStudio, and have Excel and Word installed.
 2. Get this repository: clone it with GitHub Desktop, or download it as a
    ZIP from GitHub and unzip it.
-3. Install the report font: open the `fonts/` folder, select the four
-   `NotoSans-*.ttf` files, right-click > **Install**, then restart RStudio.
-   Without it the report and charts use Calibri, and the main script prints
-   a reminder.
-4. R packages install themselves: the main script installs any missing
+3. R packages install themselves: the main script installs any missing
    package the first time it runs (this takes a few minutes). The only one
    needed before that is `rstudioapi`; if R says it is missing, run
    `install.packages("rstudioapi")` in the RStudio console.
@@ -295,11 +290,10 @@ Windows to check those too.
 ## Troubleshooting
 
 - **"Package ... not found" on the first run**: run the main script again
-  once the packages are installed; if it is `rstudioapi`, see Setup step 4.
+  once the packages are installed; if it is `rstudioapi`, see Setup step 3.
 - **The LLM calls time out**: the network may block the provider. Try
   another network (for example a phone hotspot), or set `use_llm = FALSE`.
 - **"Model not found"**: the provider retired the model; pick a current one
   (links above).
 - **An infographic sheet is FAILED or missing**: close Excel (and the
   infographic workbook) and run again; the console shows Excel's reason.
-- **The report uses Calibri**: Noto Sans is not installed (Setup step 3).

@@ -78,12 +78,9 @@ if (length(missing_packages) > 0) {
 rm(missing_packages)
 invisible(lapply(package.list, function(pkg) library(pkg, character.only = TRUE)))
 
-# Report font (Noto Sans, used in the Word report and the charts): a
-# reminder is printed if it is not installed. Until it is installed, the
-# report and charts use Calibri. (Design settings:
-# scripts/functions/report_design.R)
+# Report design settings (colours, font Segoe UI, used in the Word report
+# and the charts): scripts/functions/report_design.R
 source("scripts/functions/report_design.R", local = TRUE)
-check_report_font()
 
 ########################################
 # Setup 4: Survey design options

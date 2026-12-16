@@ -106,8 +106,8 @@ strat_titles = setNames(c(col_strat_title, row_strat_variable_titles),
 # Transparent background, so the charts sit on any page colour
 transparent = element_rect(fill = NA, colour = NA)
 
-# Chart font: the report font (Noto Sans, or Calibri if it is not
-# installed; see scripts/functions/report_design.R)
+# Chart font: the report font (Segoe UI, or Arial if it is missing;
+# see scripts/functions/report_design.R)
 if (!exists("report_font")) source("scripts/functions/report_design.R", local = TRUE)
 chart_font = report_font
 # The Windows PNG device needs the font registered by name

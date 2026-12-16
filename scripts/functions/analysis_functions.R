@@ -3829,7 +3829,7 @@ results_table = function(tab, col_strat = col_strat_variable[1], row_strat = row
                          header_tint = if (exists("report_tint")) report_tint else "#EAF4EE",
                          rule_colour = if (exists("report_green")) report_green else "#339966",
                          row_rule = if (exists("report_rule")) report_rule else "#D9D9D9",
-                         font = if (exists("report_font")) report_font else "Calibri",
+                         font = if (exists("report_font")) report_font else "Segoe UI",
                          total_width = if (exists("report_text_width")) report_text_width else 6.27) {
   tab = as.data.frame(tab)
   est_col = grep("^estimate", names(tab), value = TRUE)[1]

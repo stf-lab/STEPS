@@ -25,8 +25,8 @@ report_dark = "#333333"       # body text
 report_grey = "#777777"       # header, footer, source lines, CIs
 report_rule = "#D9D9D9"       # thin lines in tables and header
 report_tint = "#EAF4EE"       # table header background (light green)
-report_font = "Noto Sans"     # free font (fonts.google.com/noto/specimen/Noto+Sans)
-report_font_fallback = "Calibri"   # used when Noto Sans is not installed
+report_font = "Segoe UI"      # standard Windows font, nothing to install
+report_font_fallback = "Arial"     # used only when Segoe UI is missing (e.g. Mac/Linux)
 report_text_width = 6.69      # text width in inches (A4 minus 18 + 22 mm margins)
 steps_green = report_green    # (older name, still used in script 5)
 
@@ -47,23 +47,8 @@ report_font_installed = function(font) {
   any(grepl(font, out, fixed = TRUE))
 }
 
-# -----------------------------------------------------------
-# Function: check_report_font
-# Run by the main script at the start: a reminder in the console when Noto
-# Sans is not installed. Never stops the analysis: until the font is
-# installed, the report and the charts use the fallback font (Calibri).
-# -----------------------------------------------------------
-check_report_font = function(font = "Noto Sans", fallback = report_font_fallback) {
-  if (report_font_installed(font)) return(invisible(TRUE))
-  message("\nReminder: the report and its charts use the font ", font, ", which is not installed on this computer,\n",
-          "so ", fallback, " is used instead. To install it (free): download it from ",
-          "https://fonts.google.com/noto/specimen/Noto+Sans, unzip, and in the 'static' folder select\n",
-          "NotoSans-Regular, -Bold, -Italic and -BoldItalic, right-click > Install, then restart RStudio.\n")
-  invisible(FALSE)
-}
-
-# Use the fallback font when Noto Sans is missing (Word would otherwise
-# pick a font of its own). The main script says how to install it.
+# Use the fallback font when Segoe UI is missing (Word would otherwise
+# pick a font of its own). Segoe UI comes with every Windows computer.
 if (!report_font_installed(report_font)) report_font = report_font_fallback
 
 # -----------------------------------------------------------
@@ -81,7 +66,7 @@ prepare_report_template = function(short_title, font = report_font,
   for (f in list.files(file.path(tmp, "word"), pattern = "\\.xml$", full.names = TRUE, recursive = TRUE)) {
     x = readLines(f, encoding = "UTF-8", warn = FALSE)
     y = gsub("@@REPORT_SHORT_TITLE@@", xml_escape(short_title), x, fixed = TRUE)
-    if (font != "Noto Sans") y = gsub("Noto Sans", font, y, fixed = TRUE)
+    if (font != "Segoe UI") y = gsub("Segoe UI", font, y, fixed = TRUE)
     if (!identical(x, y)) writeLines(enc2utf8(y), f, useBytes = TRUE)
   }
   files = list.files(tmp, recursive = TRUE, all.files = TRUE)

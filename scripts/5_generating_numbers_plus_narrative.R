@@ -49,8 +49,8 @@ if (!exists("report_title") || !nzchar(report_title)) {
 }
 
 # Template for all report files: running header with the short title
-# ("<Country> STEPS Survey <year>"), and the fallback font if Noto Sans is
-# not installed
+# ("<Country> STEPS Survey <year>"), and the fallback font if Segoe UI is
+# missing
 report_short_title = paste(country, report_title, survey_year)
 report_template = prepare_report_template(report_short_title)
 

@@ -11,10 +11,19 @@ this file together with the change itself.
 
 ## 16 December 2026 (main)
 
+### Report font is now Segoe UI (nothing to install)
+- The Word report, its tables and the charts use Segoe UI, which comes with
+  Windows; the infographic workbook (`templates/infographic charts.xlsx`)
+  uses it too. If Segoe UI is missing (Mac/Linux), Arial is used, with no
+  message.
+- No font install any more: the `fonts/` folder and the main script's font
+  reminder are gone. If you installed Noto Sans earlier you can keep it or
+  uninstall it; it is no longer used.
+
 ### README brought up to date
 - `README.md` rewritten for the current pipeline: what you need (Windows,
-  R, RStudio, Excel, Word, nothing else), setup once per computer (the Noto
-  Sans fonts in `fonts/`, packages installed by the main script), starting
+  R, RStudio, Excel, Word, nothing else), setup once per computer (packages
+  installed by the main script), starting
   a new survey, the LLM key in `.Renviron`, the step order (3b charts, 4
   infographics, 5 report, 6 to 8 comparison), a table of every output file,
   the report's parts, and a short troubleshooting list.
@@ -26,9 +35,7 @@ this file together with the change itself.
   `outputs/data_fromR.xlsx`.
 
 ### Report design and checks (also 16 December)
-- Report font is Noto Sans (four files in `fonts/`: select them,
-  right-click > Install). Without it the report and charts use Calibri and
-  the main script prints a reminder. Green chapter opener pages, running
+- Report font (now Segoe UI, see above). Green chapter opener pages, running
   headers; look set in `scripts/functions/report_design.R` and
   `templates/section_template.docx`.
 - Every number in the AI text is checked against the R results: numbers not
