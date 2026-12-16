@@ -30,13 +30,21 @@
 # Where a survey's settings file is: data_input/survey_config.R, or else
 # survey_config.R directly in the survey folder (older layout)
 survey_config_file = function(survey_dir) {
-  in_data_input = file.path(survey_dir, "data_input", "survey_config.R")
-  ifelse(file.exists(in_data_input), in_data_input, file.path(survey_dir, "survey_config.R"))
+  vapply(survey_dir, function(d) {
+    in_data_input = file.path(d, "data_input", "survey_config.R")
+    if (file.exists(in_data_input)) in_data_input else file.path(d, "survey_config.R")
+  }, character(1), USE.NAMES = FALSE)
 }
 
 # List the survey folders (those that hold a survey_config.R)
 list_surveys = function(surveys_dir = "SURVEYS") {
+  if (!dir.exists(surveys_dir)) {
+    stop("Cannot find the folder ", normalizePath(surveys_dir, mustWork = FALSE),
+         ". Survey folders go in SURVEYS/ (capitals) in the project folder: rename the old ",
+         "surveys/ folder to SURVEYS/, or copy SURVEYS/EXAMPLE there from GitHub.", call. = FALSE)
+  }
   folders = list.dirs(surveys_dir, full.names = FALSE, recursive = FALSE)
+  if (length(folders) == 0) return(character(0))
   folders[file.exists(survey_config_file(file.path(surveys_dir, folders)))]
 }
 
