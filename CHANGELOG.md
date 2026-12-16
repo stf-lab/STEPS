@@ -11,6 +11,19 @@ this file together with the change itself.
 
 ## 15 December 2026 (branch `STEPS-AI-model-change`)
 
+### All infographics in one PDF
+- Step 4 now saves all infographic pages in one PDF,
+  `outputs/<ISO>-<year>_infographics_<date>_<time>.pdf` (vector, one full A4 page per
+  infographic, made by Word from the same pages as the report, so the
+  background colour reaches the page edges). The single pages (PDF and the EMF pictures the report uses)
+  are in `temp/infographics_pdf/` and `temp/emf/`. The old
+  `outputs/infographics/` folder is removed on the next run.
+- The infographic data file is now `temp/data_infographics.xlsx` (was
+  `outputs/data_fromR.xlsx`, which is deleted on the next run). The
+  infographic workbook in `outputs/` is saved with its links pointing there.
+- Fixed: infographics that are narrower or wider than A4 are now padded with
+  their background colour so the printed page fills the whole sheet.
+
 ### Survey folder renamed to SURVEYS
 - The folder holding the survey folders is now `SURVEYS/` (capitals) instead
   of `surveys/`. On Windows your own survey folders keep working either way;
@@ -81,7 +94,7 @@ this file together with the change itself.
 - `outputs/` now holds only final outputs (data processing report, data
   book, fact sheet, combined report, infographic workbook and its data,
   comparative sections and fact sheets) plus the picture folders
-  `charts/` (`emf/` and `png/`) and `infographics/` (`png/` and `pdf/`).
+  `charts/` (`emf/` and `png/`) and `infographics/` (`emf/` and `pdf/`).
 - Intermediate files moved to the survey's `temp/` folder: `report sections/`,
   `figure_list.csv` and the
   comparison chart pictures (`comparative_plots/`). Old `outputs/report
@@ -107,8 +120,9 @@ this file together with the change itself.
   subsection with the caption "Figure N. Title", and the LLM is told the
   figure numbers and values so the text cites them as "Figure N".
 - Step 5 now runs before step 4. On Windows with Excel it prints each
-  infographic sheet to an exact A4 page (`outputs/infographics/png/`, with
-  Excel's PDFs in `outputs/infographics/pdf/`), and the report starts each
+  infographic sheet to an exact A4 page (`outputs/infographics/pdf/`) and
+  copies it as a vector picture (`outputs/infographics/emf/`, made by Excel
+  itself, no extra software; PNG fallback), and the report starts each
   matching section with that page as a full page. When Excel refuses to
   print a sheet it tries again without the print area, then from a copy of
   the sheet, and the console shows each reason.

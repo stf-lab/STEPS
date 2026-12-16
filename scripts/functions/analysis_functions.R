@@ -3115,12 +3115,14 @@ comp_factsheet_formatting = function(fct_table = factsheet_table, fact_label = o
 # -----------------------------------------------------------
 # Function: export_infographic_pages
 # Uses Excel (Windows) to print each infographic sheet to one A4 PDF page
-# (in pdf_dir, an intermediate folder), then turns each PDF into a full-page
-# A4 PNG (200 dpi) in output_dir for the Word report.
-# Returns a data frame (sheet, section_pattern, pdf, png), or NULL when
+# (in pdf_dir) and to copy it as a vector picture (EMF, in output_dir) for
+# the Word report. If combined_pdf is a file name, all pages are also put
+# together, in sheet order, into that one PDF.
+# Returns a data frame (sheet, section_pattern, pdf, file), or NULL when
 # Excel is not available.
 # -----------------------------------------------------------
-export_infographic_pages = function(workbook, data_file, sheets, output_dir, pdf_dir = output_dir) {
+export_infographic_pages = function(workbook, data_file, sheets, output_dir, pdf_dir = output_dir,
+                                    combined_pdf = NULL) {
 
   if (.Platform$OS.type != "windows") {
     message("Infographic pages skipped: they need Microsoft Excel on Windows.")
@@ -3133,13 +3135,34 @@ export_infographic_pages = function(workbook, data_file, sheets, output_dir, pdf
 
   dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
   dir.create(pdf_dir, showWarnings = FALSE, recursive = TRUE)
-  unlink(list.files(c(output_dir, pdf_dir), pattern = "\\.(pdf|png)$", full.names = TRUE))
+  unlink(list.files(c(output_dir, pdf_dir), pattern = "\\.(pdf|png|emf)$", full.names = TRUE))
 
   # PowerShell script that drives Excel
   ps_file = tempfile(fileext = ".ps1")
   writeLines(c(
-    'param([string]$Workbook, [string]$DataFile, [string]$OutDir, [string]$Sheets)',
+    'param([string]$Workbook, [string]$DataFile, [string]$OutDir, [string]$EmfDir, [string]$Sheets)',
     '$ErrorActionPreference = "Stop"',
+    '# Saves the picture (EMF) that Excel put on the clipboard to a file',
+    'Add-Type -TypeDefinition @"',
+    'using System; using System.Runtime.InteropServices;',
+    'public class StepsEmf {',
+    '  [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr h);',
+    '  [DllImport("user32.dll")] static extern bool CloseClipboard();',
+    '  [DllImport("user32.dll")] static extern IntPtr GetClipboardData(uint format);',
+    '  [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CopyEnhMetaFile(IntPtr h, string file);',
+    '  [DllImport("gdi32.dll")] static extern bool DeleteEnhMetaFile(IntPtr h);',
+    '  public static bool Save(string file) {',
+    '    if (!OpenClipboard(IntPtr.Zero)) return false;',
+    '    try {',
+    '      IntPtr h = GetClipboardData(14);   // CF_ENHMETAFILE',
+    '      if (h == IntPtr.Zero) return false;',
+    '      IntPtr copy = CopyEnhMetaFile(h, file);',
+    '      if (copy == IntPtr.Zero) return false;',
+    '      DeleteEnhMetaFile(copy); return true;',
+    '    } finally { CloseClipboard(); }',
+    '  }',
+    '}',
+    '"@',
     '$xl = New-Object -ComObject Excel.Application',
     '$xl.Visible = $false',
     '$xl.DisplayAlerts = $false',
@@ -3163,13 +3186,50 @@ export_infographic_pages = function(workbook, data_file, sheets, output_dir, pdf
     '      if ($f -ne $null) { $lastRow = $f.Row }',
     '      $f = $ws.Cells.Find("*", [Type]::Missing, -4123, 2, 2, 2)',
     '      if ($f -ne $null) { $lastCol = $f.Column }',
+    '      # (a shape reaching into the hidden rows/columns below or right of the',
+    '      # design would give the last row/column of the sheet: count only the',
+    '      # visible rows and columns it covers)',
     '      foreach ($sh in $ws.Shapes) {',
     '        try {',
-    '          $c = $sh.BottomRightCell',
-    '          if ($c.Row -gt $lastRow) { $lastRow = $c.Row }',
-    '          if ($c.Column -gt $lastCol) { $lastCol = $c.Column }',
+    '          $r = $sh.TopLeftCell.Row; $bottom = $sh.Top + $sh.Height',
+    '          while ($r -lt 1048576 -and -not $ws.Rows($r + 1).Hidden -and $ws.Cells($r + 1, 1).Top -lt $bottom - 0.5) { $r++ }',
+    '          $k = $sh.TopLeftCell.Column; $right = $sh.Left + $sh.Width',
+    '          while ($k -lt 16384 -and -not $ws.Columns($k + 1).Hidden -and $ws.Cells(1, $k + 1).Left -lt $right - 0.5) { $k++ }',
+    '          if ($r -gt $lastRow) { $lastRow = $r }',
+    '          if ($k -gt $lastCol) { $lastCol = $k }',
     '        } catch {}',
     '      }',
+    '      # Hidden columns/rows at the right/bottom edge add nothing',
+    '      while ($lastCol -gt 1 -and $ws.Columns($lastCol).Hidden) { $lastCol-- }',
+    '      while ($lastRow -gt 1 -and $ws.Rows($lastRow).Hidden) { $lastRow-- }',
+    '      # Make the area A4-shaped, so the printed page has no white margins:',
+    '      # add columns left and right (or rows at the bottom) in the sheet',
+    '      # background colour. Only this copy in memory changes, not the file.',
+    '      try {',
+    '        $bg = $ws.Cells(1, 1).Interior.Color',
+    '        $area = $ws.Range($ws.Cells(1, 1), $ws.Cells($lastRow, $lastCol))',
+    '        $w = [double]$area.Width; $h = [double]$area.Height',
+    '        $a4 = 595.28 / 841.89',
+    '        if ($w / $h -lt $a4 - 0.002) {',
+    '          $pad = ($h * $a4 - $w) / 2',
+    '          $ws.Columns(1).Insert() | Out-Null',
+    '          $lastCol = $lastCol + 1',
+    '          foreach ($col in 1, ($lastCol + 1)) {',
+    '            $c = $ws.Columns($col); $c.Hidden = $false; $c.ColumnWidth = 10',
+    '            $c.ColumnWidth = [math]::Min(255, 10 * $pad / [double]$c.Width)',
+    '            $ws.Range($ws.Cells(1, $col), $ws.Cells($lastRow, $col)).Interior.Color = $bg',
+    '          }',
+    '          $lastCol = $lastCol + 1',
+    '        } elseif ($w / $h -gt $a4 + 0.002) {',
+    '          $pad = $w / $a4 - $h',
+    '          while ($pad -gt 0.5 -and $lastRow -lt 1048576) {',
+    '            $r = $ws.Rows($lastRow + 1); $r.Hidden = $false',
+    '            $r.RowHeight = [math]::Min(409, $pad); $pad = $pad - [double]$r.RowHeight',
+    '            $lastRow = $lastRow + 1',
+    '            $ws.Range($ws.Cells($lastRow, 1), $ws.Cells($lastRow, $lastCol)).Interior.Color = $bg',
+    '          }',
+    '        }',
+    '      } catch {}',
     '      try { $ws.Visible = -1 } catch {}   # a hidden sheet cannot be printed',
     '      $ps = $ws.PageSetup',
     '      try { $ps.PrintArea = $ws.Range($ws.Cells(1, 1), $ws.Cells($lastRow, $lastCol)).Address() } catch {}',
@@ -3183,7 +3243,7 @@ export_infographic_pages = function(workbook, data_file, sheets, output_dir, pdf
     '        try { $ps.$h = "" } catch {}',
     '      }',
     '      try { $ps.Zoom = $false; $ps.FitToPagesWide = 1; $ps.FitToPagesTall = 1 } catch {}',
-    '      try { $ps.CenterHorizontally = $true } catch {}',
+    '      try { $ps.CenterHorizontally = $true; $ps.CenterVertically = $true } catch {}',
     '      $pdf = Join-Path $OutDir (("{0:D2}_" -f $i) + ($name -replace "[^A-Za-z0-9]+", "_") + ".pdf")',
     '      # Print to PDF; if Excel refuses, try again without the print area,',
     '      # then from a copy of the sheet in a new workbook',
@@ -3201,6 +3261,24 @@ export_infographic_pages = function(workbook, data_file, sheets, output_dir, pdf
     '      if ($err -ne "") { throw $err }',
     '      if (-not (Test-Path $pdf)) { throw "Excel wrote no PDF" }',
     '      Write-Output ("OK|" + $name + "|" + $pdf)',
+    '      # Vector copy for the Word report: Excel copies the printed area as a',
+    '      # picture (EMF, as printed); a failure here only means the report',
+    '      # uses a PNG picture of this page instead',
+    '      try {',
+    '        $emf = Join-Path $EmfDir ([System.IO.Path]::GetFileNameWithoutExtension($pdf) + ".emf")',
+    '        $area = $ws.Range($ws.Cells(1, 1), $ws.Cells($lastRow, $lastCol))',
+    '        $saved = $false',
+    '        # first as printed, then as on screen (needs no printer)',
+    '        try { $ws.Activate() } catch {}',
+    '        $copyErr = ""',
+    '        for ($t = 0; $t -lt 3 -and -not $saved; $t++) {',
+    '          try { $area.CopyPicture($(if ($t -eq 0) { 2 } else { 1 }), -4147) | Out-Null; Start-Sleep -Milliseconds 300; $saved = [StepsEmf]::Save($emf) } catch { $copyErr = $_.Exception.Message; Start-Sleep -Milliseconds 500 }',
+    '        }',
+    '        if (-not $saved -and $copyErr -ne "") { throw $copyErr }',
+    '        $inv = [Globalization.CultureInfo]::InvariantCulture',
+    '        if ($saved) { Write-Output ("EMF|" + $name + "|" + $emf + "|" + ([double]$area.Width).ToString($inv) + "|" + ([double]$area.Height).ToString($inv)) }',
+    '        else { Write-Output ("NOEMF|" + $name + "|Excel put no picture on the clipboard") }',
+    '      } catch { Write-Output ("NOEMF|" + $name + "|" + ($_.Exception.Message -replace "[\\r\\n]+", " ")) }',
     '    } catch {',
     '      Write-Output ("FAILED|" + $name + "|" + ($_.Exception.Message -replace "[\\r\\n]+", " "))',
     '    }',
@@ -3217,7 +3295,7 @@ export_infographic_pages = function(workbook, data_file, sheets, output_dir, pdf
   out = suppressWarnings(system2("powershell",
     c("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", shQuote(win_path(ps_file)),
       "-Workbook", shQuote(win_path(workbook)), "-DataFile", shQuote(win_path(data_file)),
-      "-OutDir", shQuote(win_path(pdf_dir)), "-Sheets", shQuote(paste(sheets$sheet, collapse = "|"))),
+      "-OutDir", shQuote(win_path(pdf_dir)), "-EmfDir", shQuote(win_path(output_dir)), "-Sheets", shQuote(paste(sheets$sheet, collapse = "|"))),
     stdout = TRUE, stderr = TRUE))
   unlink(ps_file)
 
@@ -3257,19 +3335,135 @@ export_infographic_pages = function(workbook, data_file, sheets, output_dir, pdf
   # pixels at 200 dpi): cut the white border around the infographic, enlarge
   # it until it touches the page edges (no stretching), and fill what is
   # left with the infographic's own background colour
-  pages$png = file.path(output_dir, sub("\\.pdf$", ".png", basename(pages$pdf)))
+
+  # Each PDF page as a picture (pdftools): gives the page's background
+  # colour and shape, and is the report's picture when there is no EMF
+  raw_dir = file.path(tempdir(), "infographic_raw")
+  dir.create(raw_dir, showWarnings = FALSE)
+  pages$file = NA_character_
+  pages$background = NA_character_
+  pages$aspect = NA_real_
+
   for (r in seq_len(nrow(pages))) {
-    page = pdftools::pdf_render_page(pages$pdf[r], page = 1, dpi = 300)
-    img = magick::image_trim(magick::image_read(page), fuzz = 4)
+    # (pdftools' messages about fonts it has to replace are not shown)
+    page = suppressMessages(suppressWarnings(pdftools::pdf_render_page(pages$pdf[r], page = 1, dpi = 300)))
+    page = magick::image_read(page)
+    img = magick::image_trim(page, fuzz = 4)
     background = magick::image_crop(img, "1x1+3+3")          # colour near the top-left corner
     background = as.character(magick::image_data(background, "rgb")[, 1, 1])
     background = paste0("#", paste(background, collapse = ""))
-    img = magick::image_resize(img, "1654x2339")             # largest size that fits A4
-    img = magick::image_extent(img, "1654x2339", gravity = "north", color = background)
-    magick::image_write(img, pages$png[r], format = "png", density = 200)
+    pages$background[r] = background
+    info = magick::image_info(img)
+    pages$aspect[r] = info$width / info$height
+
+    # Vector copy (EMF) made by Excel; else a full A4 picture (PNG) in temp
+    emf_line = grep(paste0("^EMF\\|", pages$sheet[r], "\\|"), out, value = TRUE, fixed = FALSE)
+    emf = if (length(emf_line) > 0) strsplit(emf_line[1], "|", fixed = TRUE)[[1]] else character(0)
+    if (length(emf) >= 5 && file.exists(emf[3])) {
+      pages$aspect[r] = as.numeric(emf[4]) / as.numeric(emf[5])
+      emf = emf[3]
+    } else {
+      emf = ""
+    }
+    if (file.exists(emf)) {
+      pages$file[r] = emf
+    } else {
+      # No EMF: a full A4 picture (PNG) instead, kept in temp
+      img = magick::image_resize(img, "1654x2339")             # largest size that fits A4
+      img = magick::image_extent(img, "1654x2339", gravity = "north", color = background)
+      pages$file[r] = file.path(raw_dir, sub("\\.pdf$", "_page.png", basename(pages$pdf[r])))
+      magick::image_write(img, pages$file[r], format = "png", density = 200)
+    }
   }
-  message(nrow(pages), " infographic pages saved in ", normalizePath(output_dir))
+  pages$png = pages$file   # older name
+
+  n_emf = sum(grepl("\\.emf$", pages$file))
+  message(n_emf, " of ", nrow(pages), " infographic pages saved as vector pictures (EMF) in ", normalizePath(output_dir))
+  if (n_emf < nrow(pages)) {
+    no_emf = grep("^NOEMF\\|", out, value = TRUE)
+    message("  The report uses a PNG picture for the others",
+            if (length(no_emf) > 0) paste0(":\n  ", paste(sub("^NOEMF\\|", "", no_emf), collapse = "\n  ")) else ".")
+  }
+  if (!is.null(combined_pdf)) {
+    save_infographics_pdf(pages[order(match(pages$sheet, sheets$sheet)), ], combined_pdf)
+  }
   pages
+}
+
+# -----------------------------------------------------------
+# Function: save_infographics_pdf
+# All infographic pages in one PDF, exactly as they look in the report:
+# the pages are put in a Word document the same way as in the report
+# (full A4, background colour to the edges, infographic on top) and Word
+# saves it as PDF (vector). If Word cannot do it, Excel's own PDF pages
+# are joined instead (these may have a white border).
+# -----------------------------------------------------------
+save_infographics_pdf = function(pages, pdf_file) {
+  pages = pages[file.exists(pages$file), , drop = FALSE]
+  if (nrow(pages) == 0) return(invisible(NULL))
+  dir.create(dirname(pdf_file), showWarnings = FALSE, recursive = TRUE)
+  unlink(pdf_file)
+  ns = c(w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main")
+
+  # Word document with one full page per infographic
+  doc = officer::read_docx()
+  for (r in seq_len(nrow(pages))) {
+    page = if (grepl("\\.emf$", pages$file[r], ignore.case = TRUE)) pages[r, ] else pages$file[r]
+    doc = add_infographic_page(doc, page, first_in_document = TRUE)
+  }
+  doc = finish_infographic_pages(doc)
+  # The last page's layout becomes the document's own (otherwise Word adds
+  # an empty page with the default layout at the end)
+  body = docx_body_xml(doc)
+  sects = xml2::xml_find_all(body, "//w:p/w:pPr/w:sectPr", ns)
+  last_sect = sects[[length(sects)]]
+  body_sect = xml2::xml_find_first(body, "/w:document/w:body/w:sectPr", ns)
+  xml2::xml_replace(body_sect, last_sect)
+  xml2::xml_remove(last_sect)   # (xml_replace copies it)
+  for (p in xml2::xml_find_all(body, "/w:document/w:body/w:p[not(.//w:drawing)]", ns)) xml2::xml_remove(p)
+  docx_file = file.path(tempdir(), "infographics_for_pdf.docx")
+  print(doc, target = docx_file)
+
+  win_path = function(p) gsub("/", "\\\\", normalizePath(p, mustWork = FALSE))
+  ps_file = tempfile(fileext = ".ps1")
+  writeLines(c(
+    'param([string]$Docx, [string]$Pdf)',
+    '$ErrorActionPreference = "Stop"',
+    '$word = New-Object -ComObject Word.Application',
+    'try {',
+    '  $word.Visible = $false',
+    '  $word.DisplayAlerts = 0',
+    '  $doc = $word.Documents.Open($Docx, $false, $true)',
+    '  $doc.ExportAsFixedFormat($Pdf, 17)',
+    '  $doc.Close(0)',
+    '  Write-Output "PDFOK"',
+    '} catch {',
+    '  Write-Output ("PDFFAILED|" + ($_.Exception.Message -replace "[\\r\\n]+", " "))',
+    '} finally {',
+    '  $word.Quit()',
+    '  [System.Runtime.InteropServices.Marshal]::ReleaseComObject($word) | Out-Null',
+    '}'
+  ), ps_file)
+  message("Saving all infographics in one PDF with Word ...")
+  out = suppressWarnings(system2("powershell",
+    c("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", shQuote(win_path(ps_file)),
+      "-Docx", shQuote(win_path(docx_file)), "-Pdf", shQuote(win_path(pdf_file))),
+    stdout = TRUE, stderr = TRUE))
+  unlink(ps_file)
+
+  if (file.exists(pdf_file)) {
+    message("All ", nrow(pages), " infographic pages saved in one PDF: ", normalizePath(pdf_file))
+    return(invisible(pdf_file))
+  }
+  message("Word could not save the infographics PDF",
+          if (any(grepl("^PDFFAILED", out))) paste0(" (", sub("^PDFFAILED\\|", "", grep("^PDFFAILED", out, value = TRUE)[1]), ")") else "",
+          ". Joining Excel's PDF pages instead (they may have a white border).")
+  pdfs = pages$pdf[file.exists(pages$pdf)]
+  if (length(pdfs) > 0 && requireNamespace("qpdf", quietly = TRUE)) {
+    qpdf::pdf_combine(pdfs, output = pdf_file)
+    message("All ", length(pdfs), " infographic pages saved in one PDF: ", normalizePath(pdf_file))
+  }
+  invisible(pdf_file)
 }
 
 # -----------------------------------------------------------
@@ -3279,8 +3473,8 @@ export_infographic_pages = function(workbook, data_file, sheets, output_dir, pdf
 infographic_for_section = function(section_title, pages) {
   if (is.null(pages) || nrow(pages) == 0) return(NULL)
   hit = which(sapply(pages$section_pattern, grepl, x = section_title, ignore.case = TRUE))
-  if (length(hit) == 0 || !file.exists(pages$png[hit[1]])) return(NULL)
-  pages$png[hit[1]]
+  if (length(hit) == 0 || !file.exists(pages$file[hit[1]])) return(NULL)
+  if (grepl("\\.emf$", pages$file[hit[1]], ignore.case = TRUE)) pages[hit[1], ] else pages$file[hit[1]]
 }
 
 # -----------------------------------------------------------
@@ -3294,8 +3488,23 @@ add_infographic_page = function(doc, png_file, first_in_document = FALSE) {
     # copy of the template's page layout and footers
     doc = body_add_par(doc, "@@STEPS_END_TEXT_SECTION@@", pos = "after")
   }
-  doc = body_add_fpar(doc, fpar(external_img(png_file, width = 8.27, height = 11.69),
-                                fp_p = fp_par(padding = 0, line_spacing = 1)), pos = "after")
+  if (is.data.frame(png_file)) {
+    # Vector infographic (EMF): a page-size picture in the infographic's
+    # background colour, with the infographic on top at full page width
+    page = png_file
+    bg_file = file.path(tempdir(), paste0("page_bg_", sub("#", "", page$background), ".png"))
+    if (!file.exists(bg_file)) magick::image_write(magick::image_blank(16, 16, page$background), bg_file, format = "png")
+    width = 8.27
+    height = width / page$aspect
+    if (height > 11.69) { height = 11.69; width = height * page$aspect }
+    pictures = fpar(external_img(bg_file, width = 8.27, height = 11.69),
+                    external_img(page$file, width = width, height = height),
+                    fp_p = fp_par(padding = 0, line_spacing = 1))
+  } else {
+    pictures = fpar(external_img(png_file, width = 8.27, height = 11.69),
+                    fp_p = fp_par(padding = 0, line_spacing = 1))
+  }
+  doc = body_add_fpar(doc, pictures, pos = "after")
   empty_footer = block_list(fpar(""))
   empty_header = block_list(fpar(""))
   body_end_block_section(doc, block_section(prop_section(
@@ -3313,27 +3522,42 @@ add_infographic_page = function(doc, png_file, first_in_document = FALSE) {
 # -----------------------------------------------------------
 page_picture = function(p) {
   wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
-  inline = xml2::xml_find_first(p, ".//*[local-name()='inline']")
-  if (inherits(inline, "xml_missing")) return(invisible(NULL))
-  for (node in xml2::xml_find_all(p, ".//*[local-name()='extent' or local-name()='ext'][@cx]")) {
-    xml2::xml_set_attr(node, "cx", as.character(11906 * 635))
-    xml2::xml_set_attr(node, "cy", as.character(16838 * 635))
+  inlines = xml2::xml_find_all(p, ".//*[local-name()='inline']")
+  page_w = 11906 * 635                     # A4 in EMU
+  page_h = 16838 * 635
+  for (k in seq_along(inlines)) {
+    inline = inlines[[k]]
+    if (k == 1) {
+      # First picture: exactly the page size, at the page corner
+      for (node in xml2::xml_find_all(inline, ".//*[local-name()='extent' or local-name()='ext'][@cx]")) {
+        xml2::xml_set_attr(node, "cx", as.character(page_w))
+        xml2::xml_set_attr(node, "cy", as.character(page_h))
+      }
+      cx = page_w
+      cy = page_h
+    } else {
+      # Further pictures (the vector infographic on its background colour):
+      # own size, at the top of the page, centred across
+      extent = xml2::xml_find_first(inline, "./*[local-name()='extent']")
+      cx = as.numeric(xml2::xml_attr(extent, "cx"))
+      cy = as.numeric(xml2::xml_attr(extent, "cy"))
+    }
+    anchor = xml2::read_xml(paste0(
+      '<wp:anchor xmlns:wp="', wp, '" distT="0" distB="0" distL="0" distR="0" simplePos="0" ',
+      'relativeHeight="', k - 1, '" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1">',
+      '<wp:simplePos x="0" y="0"/>',
+      '<wp:positionH relativeFrom="page"><wp:posOffset>', format(round(max(0, (page_w - cx) / 2)), scientific = FALSE),
+      '</wp:posOffset></wp:positionH>',
+      '<wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>',
+      '<wp:extent cx="', format(cx, scientific = FALSE), '" cy="', format(cy, scientific = FALSE), '"/>',
+      '<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/></wp:anchor>'))
+    # Keep the picture itself (name, size, image) after the wrap setting
+    for (child in xml2::xml_children(inline)) {
+      if (xml2::xml_name(child) %in% c("extent", "effectExtent")) next
+      xml2::xml_add_child(anchor, child)
+    }
+    xml2::xml_replace(inline, anchor)
   }
-  extent = xml2::xml_find_first(inline, "./*[local-name()='extent']")
-  anchor = xml2::read_xml(paste0(
-    '<wp:anchor xmlns:wp="', wp, '" distT="0" distB="0" distL="0" distR="0" simplePos="0" ',
-    'relativeHeight="0" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1">',
-    '<wp:simplePos x="0" y="0"/>',
-    '<wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH>',
-    '<wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>',
-    '<wp:extent cx="', 11906 * 635, '" cy="', 16838 * 635, '"/>',
-    '<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/></wp:anchor>'))
-  # Keep the picture itself (name, size, image) after the wrap setting
-  for (child in xml2::xml_children(inline)) {
-    if (xml2::xml_name(child) %in% c("extent", "effectExtent")) next
-    xml2::xml_add_child(anchor, child)
-  }
-  xml2::xml_replace(inline, anchor)
   invisible(NULL)
 }
 

@@ -13,6 +13,12 @@
 # This file runs scripts/0_main script.R, which asks which survey folder to
 # analyse and then runs every step.
 
+########################################
+# Set working directory (the project folder, where this file is)
+########################################
+# Set it to the folder of this file (open in RStudio when you click Source)
+setwd(dirname(rstudioapi::getActiveDocumentContext()$path))
+
 # Show the same reminder in the console (red in RStudio) and wait for Enter
 message(paste(
   "",
@@ -24,12 +30,5 @@ message(paste(
   "", sep = "\n"))
 
 if (interactive()) invisible(readline("Press Enter to continue, or Esc to stop: "))
-
-# Run from the repository folder (where this file is)
-if (!file.exists("scripts/0_main script.R")) {
-  this_file = sub("^--file=", "", grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE))
-  if (length(this_file) == 1) setwd(dirname(normalizePath(this_file)))
-  rm(this_file)
-}
 
 source("scripts/0_main script.R", keep.source = TRUE, encoding = "UTF-8")

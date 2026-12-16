@@ -9,9 +9,11 @@
 # Path to the original Excel template containing chart structures
 file = 'templates/template_data_fromR.xlsx'
 
-# Path where the updated Excel file will be saved (the survey's outputs folder,
-# so the tracked template folder is never changed)
-save_file = file.path(output_dir, 'data_fromR.xlsx')
+# Path where the updated Excel file will be saved: the survey's temp folder
+# (only the infographic workbook reads it; the tracked template folder is
+# never changed)
+save_file = file.path(temp_dir, 'data_infographics.xlsx')
+unlink(file.path(output_dir, 'data_fromR.xlsx'))   # old name and place
 
 # -----------------------------------------------------------
 # Load the existing Excel workbook and required sheets
@@ -133,11 +135,13 @@ file.copy(
 # Infographic pages for the report (exact A4)
 # -----------------------------------------------------------
 # Excel opens the infographic workbook just saved in the outputs folder,
-# refreshes it from data_fromR.xlsx, and prints each risk-factor sheet to
-# one A4 page (PDF, no margins). Each PDF is then turned into a PNG that
-# script 5 puts in the report as a full page at the start of the matching
-# section. Files: outputs/infographics/png/NN_<sheet>.png (the A4 pictures)
-# and outputs/infographics/pdf/NN_<sheet>.pdf (Excel's print, vector)
+# refreshes it from temp/data_infographics.xlsx, and prints each risk-factor sheet to
+# one A4 page (PDF, no margins), and copies it as a vector picture (EMF)
+# that script 5 puts in the report as a full page at the start of the
+# matching section. All pages together: outputs/<ISO>-<year>_infographics_<date>_<time>.pdf.
+# Single pages (in temp): temp/emf/NN_<sheet>.emf and
+# temp/infographics_pdf/NN_<sheet>.pdf. If Excel cannot make the EMF, the
+# report uses a picture (PNG) of the PDF page instead.
 #
 # Needs Windows with Microsoft Excel. Without Excel this part is skipped
 # and the report is made without infographic pages.
@@ -157,14 +161,15 @@ infographic_sections = data.frame(
   stringsAsFactors = FALSE
 )
 
-# Pages from earlier versions of the scripts (before the png/ and pdf/ folders)
-unlink(list.files(file.path(output_dir, "infographics"), pattern = "\\.(png|pdf)$", full.names = TRUE))
-unlink(file.path(temp_dir, "infographics_pdf"), recursive = TRUE)
+# Pages from earlier versions of the scripts (outputs/infographics/ folder)
+unlink(file.path(output_dir, "infographics"), recursive = TRUE)
 
 infographic_pages = export_infographic_pages(
-  workbook   = paste0(output_dir, '/', country_ISO, '-', survey_year, '-infographic charts.xlsx'),
-  data_file  = save_file,
-  sheets     = infographic_sections,
-  output_dir = file.path(output_dir, "infographics", "png"),
-  pdf_dir    = file.path(output_dir, "infographics", "pdf")
+  workbook     = paste0(output_dir, '/', country_ISO, '-', survey_year, '-infographic charts.xlsx'),
+  data_file    = save_file,
+  sheets       = infographic_sections,
+  output_dir   = file.path(temp_dir, "emf"),
+  pdf_dir      = file.path(temp_dir, "infographics_pdf"),
+  combined_pdf = file.path(output_dir, paste0(country_ISO, '-', survey_year, '_infographics_',
+                                              format(Sys.time(), "%d-%b-%y_%H-%M-%S"), '.pdf'))
 )

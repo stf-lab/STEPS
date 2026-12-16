@@ -22,7 +22,8 @@ SURVEYS/                        One folder per survey (only EXAMPLE is in git)
     data_input/                 The survey's input files (small synthetic demo data)
       survey_config.R           The survey's settings: country, ISO code, years ...
     outputs/                    Created on first run: final outputs only (data book, fact sheet,
-                                report, infographic workbook) plus charts/ and infographics/
+                                report, infographic workbook, all infographics in one PDF)
+                                plus charts/
     temp/                       Created on first run: intermediate files (emptied each run)
 scripts/
   0_main script.R               Entry point: picks a survey, then runs steps 1 to 8
@@ -36,7 +37,7 @@ The scripts hold no survey-specific settings. Each survey's settings, input
 files and outputs live together in its own folder under
 `SURVEYS/`: final outputs go to `SURVEYS/<survey>/outputs/` and every
 intermediate file (databook parts, report section files, the figure list,
-infographic PDFs, comparison chart pictures) to `SURVEYS/<survey>/temp/`,
+single infographic pages as PDF and EMF, comparison chart pictures) to `SURVEYS/<survey>/temp/`,
 which step 1b empties at the start of each run.
 
 Survey folders are listed in `.gitignore`, so your survey data and results
@@ -165,7 +166,7 @@ loads the packages and then sources each step in order:
 | 2 | `2_databook_generation.R` | Data book (Word) with a table per indicator | 1a, 1b |
 | 3 | `3_factsheet_generation.R` | Fact sheet (Word) | 1a, 1b |
 | 3b | `3b_report_charts.R` | Numbered charts (Figure 1, 2, ...) of the key fact sheet indicators, as EMF and PNG, in `outputs/charts/` | 1a, 1b |
-| 4 | `4_generating_data_for_infographics.R` | Excel data for the infographics, and each infographic as an A4 page in `outputs/infographics/` (`png/` and `pdf/`; needs Excel on Windows) | 1a, 1b |
+| 4 | `4_generating_data_for_infographics.R` | Excel data for the infographics, and all infographics as full A4 pages in one PDF, `outputs/<ISO>-<year>_infographics_<date>_<time>.pdf` (needs Excel on Windows) | 1a, 1b |
 | 5 | `5_generating_numbers_plus_narrative.R` | Report numbers plus a draft narrative per section (uses the LLM), with the charts placed under the text that cites them and an infographic page at the start of each section; the report opens with a green cover, table of contents, Foreword, Acknowledgements, an LLM executive summary and chapters 1-3 (lists at the top of the script) | 1a, 1b, API key; uses 3b and 4 |
 | 6 | `6_comparative_data_and_matrix_processing.R` | Processes the previous survey and builds comparison matrices | 1a, 1b, comparison data |
 | 7 | `7_comparative_analysis.R` | Comparative report sections (uses the LLM) | 6, API key |
@@ -183,7 +184,7 @@ steps 5 and 7 write placeholder text.
 Output file names start with `<ISO>-<survey_year>`. Most Word outputs also
 carry a timestamp, so earlier runs are kept; comparative report sections go to
 `SURVEYS/<survey>/outputs/comparative/`. The infographic data
-(`data_fromR.xlsx`) is written to the survey's `outputs/` too, so the files in
+(`data_infographics.xlsx`) is written to the survey's `temp/` folder, so the files in
 `templates/` are never changed by a run.
 
 ### Charts and infographics in the report
@@ -205,11 +206,15 @@ carry a timestamp, so earlier runs are kept; comparative report sections go to
   each part of the report (number, title, values) and asks it to refer to
   them as "Figure N". Each figure is placed under that text with the caption
   "Figure N. Title".
-- **Infographic pages (step 4).** After filling `data_fromR.xlsx`, step 4
+- **Infographic pages (step 4).** After filling `temp/data_infographics.xlsx`, step 4
   asks Excel to print each sheet of the infographic workbook (Tobacco,
   Alcohol Use, Diet ...) to one A4 page with no margins
-  (`outputs/infographics/png/NN_<sheet>.png`, and Excel's vector PDFs in
-  `outputs/infographics/pdf/`). Step 5 then starts the
+  (`temp/infographics_pdf/NN_<sheet>.pdf`), joins all pages into one PDF
+  (`outputs/<ISO>-<year>_infographics_<date>_<time>.pdf`, saved by Word, vector, full A4
+  pages exactly as in the report) and copies
+  each page as a vector picture (`temp/emf/NN_<sheet>.emf`), so the page stays
+  sharp in Word and uses the fonts installed on the computer; if Excel cannot
+  make the EMF, a picture (PNG) of the page is used. Step 5 then starts the
   matching report section with that page, as a separate full A4 page without
   page number. This needs Microsoft Excel on Windows; without it the report
   is made without infographic pages. To change an infographic's design, edit
