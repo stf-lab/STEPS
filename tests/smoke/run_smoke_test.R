@@ -7,11 +7,11 @@
 # that every step wrote its output. No API key or internet access needed.
 #
 # From RStudio or the R console (any working directory):
-#   source("STEPS_data_analysis/tests/smoke/run_smoke_test.R")
+#   source("tests/smoke/run_smoke_test.R")
 # or open this file and press Source.
 #
 # From a terminal, at the repository root:
-#   Rscript STEPS_data_analysis/tests/smoke/run_smoke_test.R [--survey=NAME]
+#   Rscript tests/smoke/run_smoke_test.R [--survey=NAME]
 #
 # --survey=NAME runs on another survey folder instead of EXAMPLE (from the
 # console: set smoke_test_args = "--survey=NAME" first, then source).

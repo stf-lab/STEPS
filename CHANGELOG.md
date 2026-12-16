@@ -9,6 +9,39 @@ newest date heading, or add a new heading with today's date. Write what
 changed and what users need to do about it, not how the code works. Commit
 this file together with the change itself.
 
+## 16 December 2026 (main)
+
+### README brought up to date
+- `README.md` rewritten for the current pipeline: what you need (Windows,
+  R, RStudio, Excel, Word, nothing else), setup once per computer (the Noto
+  Sans fonts in `fonts/`, packages installed by the main script), starting
+  a new survey, the LLM key in `.Renviron`, the step order (3b charts, 4
+  infographics, 5 report, 6 to 8 comparison), a table of every output file,
+  the report's parts, and a short troubleshooting list.
+- `tests/smoke/README.md` and the comments in `run_smoke_test.R` now give
+  the root paths (`tests/smoke/...`, no `STEPS_data_analysis/`).
+- Known issue: `.github/workflows/smoke-test.yml` still runs
+  `STEPS_data_analysis/tests/smoke/run_smoke_test.R` and does not install
+  `devEMF`, `pdftools` and `magick`, so the GitHub check fails until it is
+  updated or removed.
+
+### Report design and checks (also 16 December)
+- Report font is Noto Sans (four files in `fonts/`: select them,
+  right-click > Install). Without it the report and charts use Calibri and
+  the main script prints a reminder. Green chapter opener pages, running
+  headers; look set in `scripts/functions/report_design.R` and
+  `templates/section_template.docx`.
+- Every number in the AI text is checked against the R results: numbers not
+  confirmed are highlighted green (yellow stays for text that needs a
+  person), and all checks are listed in
+  `outputs/<ISO>-<year>_report_number_check.csv`.
+- The executive summary starts with six headline figures (chosen in
+  `headline_choices` at the top of `3b_report_charts.R`).
+- Chart values are plain bold dark text; tables show "%" only on
+  percentages and have a "Sex" header.
+- The icons in `templates/infographic charts.xlsx` are now vector (SVG), so
+  infographic pages stay sharp in the report and PDF.
+
 ## 15 December 2026 (branch `STEPS-AI-model-change`)
 
 ### All infographics in one PDF
