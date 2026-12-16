@@ -6,6 +6,7 @@ backup/
 
 .Rproj.user/
 .Renviron
+CHANGELOG.md
 
 # Survey folders: each survey's settings, data and outputs stay on your
 # computer. Only the EXAMPLE survey is kept in the repository.

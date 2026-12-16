@@ -79,7 +79,6 @@ local({
     "3b report charts (emf)"      = "^charts/emf/fig01_.*\\.emf$",
     "3b report charts (png)"      = "^charts/png/fig01_.*\\.png$",
     "5 combined report"           = "_Combined_Narrative_Report_.*\\.docx$",
-    "4 infographic data"          = "^data_fromR\\.xlsx$",
     "4 infographic charts"        = "-infographic charts\\.xlsx$",
     "7 comparative sections"      = "^comparative/.*\\.docx$",
     "8 comparative fact sheet"    = "[0-9]_Comparative_Factsheet_.*\\.docx$",
@@ -89,6 +88,11 @@ local({
     if (!any(grepl(expected_outputs[[step]], fresh))) {
       problems = c(problems, paste0("step ", step, ": no new file matching ", expected_outputs[[step]]))
     }
+  }
+  # The infographic data is an intermediate file, in the survey's temp folder
+  infographic_data = file.path(project_dir, "SURVEYS", survey, "temp", "data_infographics.xlsx")
+  if (!file.exists(infographic_data) || file.mtime(infographic_data) < started) {
+    problems = c(problems, "step 4 infographic data: no new temp/data_infographics.xlsx")
   }
   empty = fresh[file.size(file.path(output_dir, fresh)) == 0]
   if (length(empty) > 0) problems = c(problems, paste("empty output files:", paste(empty, collapse = ", ")))

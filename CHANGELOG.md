@@ -20,10 +20,10 @@ this file together with the change itself.
   the report's parts, and a short troubleshooting list.
 - `tests/smoke/README.md` and the comments in `run_smoke_test.R` now give
   the root paths (`tests/smoke/...`, no `STEPS_data_analysis/`).
-- Known issue: `.github/workflows/smoke-test.yml` still runs
-  `STEPS_data_analysis/tests/smoke/run_smoke_test.R` and does not install
-  `devEMF`, `pdftools` and `magick`, so the GitHub check fails until it is
-  updated or removed.
+- The GitHub smoke test (`.github/workflows/smoke-test.yml`) works again:
+  root paths, and it installs `devEMF`, `pdftools` and `magick`. The smoke
+  test now checks `temp/data_infographics.xlsx` instead of the old
+  `outputs/data_fromR.xlsx`.
 
 ### Report design and checks (also 16 December)
 - Report font is Noto Sans (four files in `fonts/`: select them,

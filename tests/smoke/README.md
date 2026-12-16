@@ -3,9 +3,10 @@
 Runs `scripts/0_main script.R` on the EXAMPLE survey (`SURVEYS/EXAMPLE`) and
 checks that every step, 1a to 8, finishes and writes its output. The LLM is
 switched off for the run, so scripts 5 and 7 write placeholder text and no API
-key or internet access is needed. `.github/workflows/smoke-test.yml` is meant to run it on GitHub on every
-push, but still points to the old `STEPS_data_analysis/` path (see the main
-README).
+key or internet access is needed. GitHub Actions runs it on every push
+(`.github/workflows/smoke-test.yml`, on Ubuntu). Ubuntu has no Excel or
+Word, so there step 4 skips the A4 infographic pages; run the test on
+Windows to check those too.
 
 Run it from RStudio by opening `run_smoke_test.R` and pressing Source, or
 from the R console:

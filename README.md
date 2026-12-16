@@ -287,10 +287,10 @@ source("tests/smoke/run_smoke_test.R")
 Add `smoke_test_args = "--survey=Country-2026"` before sourcing to run it on
 one of your own surveys. See `tests/smoke/README.md`.
 
-`.github/workflows/smoke-test.yml` is meant to run the same test on GitHub
-on every push. It still points to the old `STEPS_data_analysis/` folder and
-does not install `devEMF`, `pdftools` and `magick`, so on GitHub it
-currently fails; it needs updating (or removing) before it is useful.
+GitHub Actions runs the same test on every push
+(`.github/workflows/smoke-test.yml`, on Ubuntu). Ubuntu has no Excel or
+Word, so there step 4 skips the A4 infographic pages; run the test on
+Windows to check those too.
 
 ## Troubleshooting
 

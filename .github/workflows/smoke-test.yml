@@ -1,8 +1,10 @@
 name: Smoke test
 
-# Runs the whole STEPS pipeline (scripts 1a to 8) on the small synthetic
-# dataset in STEPS_data_analysis/tests/smoke/fixtures. LLM calls are stubbed,
-# so no API key is needed.
+# Runs the whole STEPS pipeline (scripts 1a to 8) on the EXAMPLE survey
+# (SURVEYS/EXAMPLE) with tests/smoke/run_smoke_test.R. The LLM is switched
+# off, so no API key is needed. Ubuntu has no Excel or Word, so step 4 makes
+# the infographic data and workbook but skips the A4 infographic pages (as it
+# does on any computer without Excel); everything else runs as on Windows.
 
 on:
   push:
@@ -12,25 +14,50 @@ on:
 jobs:
   smoke-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
     steps:
       - uses: actions/checkout@v4
 
-      # R and packages from Ubuntu's own archive: prebuilt, so no compiling.
+      # R and most packages from Ubuntu's own archive: prebuilt, so no compiling.
       - name: Install R and packages
         run: |
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-            r-base-core r-cran-ggplot2 r-cran-ggtext r-cran-dplyr r-cran-tidyr \
+            r-base-core r-base-dev \
+            r-cran-ggplot2 r-cran-ggtext r-cran-dplyr r-cran-tidyr \
             r-cran-ggpubr r-cran-cowplot r-cran-officer r-cran-flextable \
             r-cran-readxl r-cran-writexl r-cran-purrr r-cran-stringr r-cran-httr \
             r-cran-jsonlite r-cran-openxlsx r-cran-tidyverse r-cran-survey \
             r-cran-haven r-cran-magrittr r-cran-knitr r-cran-future.apply \
-            r-cran-future r-cran-patchwork
+            r-cran-future r-cran-patchwork r-cran-pdftools r-cran-magick
+
+      # Packages of the main script's list that Ubuntu does not have (devEMF)
+      - name: Install remaining packages from CRAN
+        run: |
+          sudo Rscript -e '
+            pkgs = c("ggplot2","ggtext","dplyr","tidyr","ggpubr","cowplot","officer",
+                     "flextable","readxl","writexl","purrr","stringr","httr","jsonlite",
+                     "openxlsx","tidyverse","survey","haven","magrittr","knitr",
+                     "future.apply","future","patchwork","devEMF","pdftools","magick")
+            missing = setdiff(pkgs, rownames(installed.packages()))
+            if (length(missing) > 0) install.packages(missing, repos = "https://cloud.r-project.org")
+            still = setdiff(pkgs, rownames(installed.packages()))
+            if (length(still) > 0) stop("Could not install: ", paste(still, collapse = ", "))'
           Rscript -e 'sessionInfo()'
 
       - name: Run smoke test
-        run: Rscript STEPS_data_analysis/tests/smoke/run_smoke_test.R
+        run: Rscript tests/smoke/run_smoke_test.R
+
+      # On failure, keep the EXAMPLE outputs for a look (Actions run page > Artifacts)
+      - name: Keep outputs if the test failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-outputs
+          path: |
+            SURVEYS/EXAMPLE/outputs/
+            SURVEYS/EXAMPLE/temp/*.csv
+          if-no-files-found: ignore
