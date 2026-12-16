@@ -2,9 +2,9 @@
 ## SURVEY SETTINGS: read a survey's survey_config.R
 ############################################################
 #
-# Every survey has its own folder under surveys/, for example
+# Every survey has its own folder under SURVEYS/, for example
 #
-#   surveys/Country-2026/
+#   SURVEYS/Country-2026/
 #     data_input/          <- the survey's input files (ISO_data.xlsx etc.)
 #       survey_config.R    <- country, ISO code, years, language, stratifiers ...
 #                             (survey_config.R directly in the survey folder,
@@ -35,17 +35,17 @@ survey_config_file = function(survey_dir) {
 }
 
 # List the survey folders (those that hold a survey_config.R)
-list_surveys = function(surveys_dir = "surveys") {
+list_surveys = function(surveys_dir = "SURVEYS") {
   folders = list.dirs(surveys_dir, full.names = FALSE, recursive = FALSE)
   folders[file.exists(survey_config_file(file.path(surveys_dir, folders)))]
 }
 
 # Ask which survey to analyse (used when survey_folder is left empty in the main script)
-choose_survey = function(surveys_dir = "surveys") {
+choose_survey = function(surveys_dir = "SURVEYS") {
   surveys = list_surveys(surveys_dir)
   if (length(surveys) == 0) {
     stop("No survey folders found in ", normalizePath(surveys_dir, mustWork = FALSE),
-         ". Copy surveys/EXAMPLE to a new folder (e.g. surveys/Country-2026) and edit its data_input/survey_config.R.",
+         ". Copy SURVEYS/EXAMPLE to a new folder (e.g. SURVEYS/Country-2026) and edit its data_input/survey_config.R.",
          call. = FALSE)
   }
   if (length(surveys) == 1) {
@@ -61,7 +61,7 @@ choose_survey = function(surveys_dir = "surveys") {
   surveys[pick]
 }
 
-load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.frame()) {
+load_survey_config = function(survey, surveys_dir = "SURVEYS", envir = parent.frame()) {
   survey_dir = file.path(surveys_dir, survey)
   config_file = survey_config_file(survey_dir)
   if (!file.exists(config_file)) {
@@ -154,7 +154,7 @@ load_survey_config = function(survey, surveys_dir = "surveys", envir = parent.fr
   s$vars_exempt_77_88 = text_list("vars_exempt_77_88", character(0))
   if (length(s$vars_exempt_77_88) == 0) s$vars_exempt_77_88 = c("")
 
-  # ---- LLM (scripts 4 and 7) -----------------------------------------------
+  # ---- LLM (scripts 5 and 7) -----------------------------------------------
   s$use_llm = value("use_llm", TRUE)
   if (!is.logical(s$use_llm) || length(s$use_llm) != 1 || is.na(s$use_llm)) {
     problems = c(problems, "use_llm: must be TRUE or FALSE")

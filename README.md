@@ -5,7 +5,7 @@ noncommunicable disease risk-factor surveillance) into report-ready outputs:
 a data book, a fact sheet, a draft narrative report, infographic data and,
 when an earlier survey round is available, a comparative analysis and a
 comparative fact sheet. Outputs are Word and Excel files built from the
-templates in `STEPS_data_analysis/templates/`.
+templates in `templates/`.
 
 This repository is a fork of the WHO NCD Surveillance STEPS toolkit. The
 full user guide is in
@@ -14,32 +14,33 @@ full user guide is in
 ## Repository layout
 
 ```
-STEPS.Rproj                     RStudio project file
-STEPS_data_analysis/
-  surveys/                      One folder per survey (only EXAMPLE is in git)
-    EXAMPLE/
-      data_input/               The survey's input files (small synthetic demo data)
-        survey_config.R         The survey's settings: country, ISO code, years ...
-      outputs/                  Created on first run: final outputs only (data book, fact sheet,
+STEPS.Rproj                     RStudio project file: double-click to start
+run_analysis.R                  Runs the main script (alternative to opening scripts/)
+.Rprofile                       Opens the main script when STEPS.Rproj is opened
+SURVEYS/                        One folder per survey (only EXAMPLE is in git)
+  EXAMPLE/
+    data_input/                 The survey's input files (small synthetic demo data)
+      survey_config.R           The survey's settings: country, ISO code, years ...
+    outputs/                    Created on first run: final outputs only (data book, fact sheet,
                                 report, infographic workbook) plus charts/ and infographics/
-      temp/                     Created on first run: intermediate files (emptied each run)
-  scripts/
-    0_main script.R             Entry point: picks a survey, then runs steps 1 to 8
-    1a ... 8_*.R                Pipeline steps (see below)
-    functions/                  Shared helpers, table formatting, CVD risk reference data
-  templates/                    Word and Excel templates used for the outputs
-  API comparisons ppt/          Slides comparing LLM API options
+    temp/                       Created on first run: intermediate files (emptied each run)
+scripts/
+  0_main script.R               Entry point: picks a survey, then runs steps 1 to 8
+  1a ... 8_*.R                  Pipeline steps (see below)
+  functions/                    Shared helpers, table formatting, CVD risk reference data
+templates/                      Word and Excel templates used for the outputs
+API comparisons ppt/            Slides comparing LLM API options
 ```
 
 The scripts hold no survey-specific settings. Each survey's settings, input
 files and outputs live together in its own folder under
-`surveys/`: final outputs go to `surveys/<survey>/outputs/` and every
+`SURVEYS/`: final outputs go to `SURVEYS/<survey>/outputs/` and every
 intermediate file (databook parts, report section files, the figure list,
-infographic PDFs, comparison chart pictures) to `surveys/<survey>/temp/`,
+infographic PDFs, comparison chart pictures) to `SURVEYS/<survey>/temp/`,
 which step 1b empties at the start of each run.
 
 Survey folders are listed in `.gitignore`, so your survey data and results
-are never uploaded to GitHub. The one exception is `surveys/EXAMPLE/`, the
+are never uploaded to GitHub. The one exception is `SURVEYS/EXAMPLE/`, the
 demo survey, which stays in the repository as a template (its `outputs/` and
 `temp/` are still ignored). Because git does not keep your own survey
 folders, back them up yourself (for example to OneDrive).
@@ -60,8 +61,8 @@ folders, back them up yourself (for example to OneDrive).
    ))
    ```
 
-3. Create a folder for your survey: copy `STEPS_data_analysis/surveys/EXAMPLE`
-   and rename the copy, for example `surveys/Country-2026`.
+3. Create a folder for your survey: copy `SURVEYS/EXAMPLE`
+   and rename the copy, for example `SURVEYS/Country-2026`.
 
 4. Put the survey's files in its `data_input/` folder, replacing `ISO` in each file name with the
    `country_iso` code from `survey_config.R`. The scripts find the files by
@@ -91,16 +92,16 @@ folders, back them up yourself (for example to OneDrive).
    | `column_stratifier`, `row_stratifiers`, `row_stratifier_titles` | Table stratifiers (default: sex by age group) |
    | `report_significance` | `"Yes"` or `"No"`: whether to report significance in comparisons |
    | `min_denominator` | Minimum unweighted denominator for an estimate (default 100) |
-   | `report_title` | Title on the report's cover page; `""` = `<country> STEPS Survey <survey_year>` |
+   | `report_title` | Title on the report's cover page; `""` = "STEPS Survey"; the country and year are printed under the title |
    | `vars_exempt_77_88` | Variables where 77 and 88 are real values, not missing codes |
    | `use_llm` | `TRUE` to draft report text with an LLM (needs an API key); `FALSE` writes placeholder text, so everything runs without a key. EXAMPLE has `FALSE`. |
-   | `llm_provider`, `llm_model` | Which LLM drafts the text in steps 4 and 7: `"groq"` (default), `"openai"`, `"claude"`, `"gemini"` or `"openrouter"`, and which model (`""` = the provider's default; see step 6) |
+   | `llm_provider`, `llm_model` | Which LLM drafts the text in steps 5 and 7: `"groq"` (default), `"openai"`, `"claude"`, `"gemini"` or `"openrouter"`, and which model (`""` = the provider's default; see step 6) |
    | `llm_max_retries` | How often to retry after rate limits or server errors (default 5) |
 
    If a setting is missing or wrong, the main script stops at the start and
    lists what to fix.
 
-6. Only for the LLM-drafted narrative in steps 4 and 7 (`use_llm = TRUE`):
+6. Only for the LLM-drafted narrative in steps 5 and 7 (`use_llm = TRUE`):
    choose the provider and model in your survey's `survey_config.R`. One
    example per provider (pick one pair):
 
@@ -149,8 +150,10 @@ folders, back them up yourself (for example to OneDrive).
 
 ## Running the analysis
 
-Open `STEPS.Rproj`, then open `STEPS_data_analysis/scripts/0_main script.R`
-and run it from top to bottom (in RStudio, **Source**). It asks which survey
+Double-click `STEPS.Rproj`. RStudio opens with `scripts/0_main script.R`
+already in the editor; click **Source** to run it from top to bottom (or
+open `run_analysis.R` in the top folder and click **Source** there, which
+does the same). It asks which survey
 folder to analyse (to skip the question, write the folder name in
 `survey_folder = ""` near the top), reads that survey's `survey_config.R`,
 loads the packages and then sources each step in order:
@@ -162,24 +165,24 @@ loads the packages and then sources each step in order:
 | 2 | `2_databook_generation.R` | Data book (Word) with a table per indicator | 1a, 1b |
 | 3 | `3_factsheet_generation.R` | Fact sheet (Word) | 1a, 1b |
 | 3b | `3b_report_charts.R` | Numbered charts (Figure 1, 2, ...) of the key fact sheet indicators, as EMF and PNG, in `outputs/charts/` | 1a, 1b |
-| 5 | `5_generating_data_for_infographics.R` | Excel data for the infographics, and each infographic as an A4 page in `outputs/infographics/` (needs Excel on Windows) | 1a, 1b |
-| 4 | `4_generating_numbers_plus_narrative.R` | Report numbers plus a draft narrative per section (uses the LLM), with the charts placed under the text that cites them and an infographic page at the start of each section; the report opens with a green cover, table of contents, Foreword, Acknowledgements, an LLM executive summary and chapters 1-3 (lists at the top of the script) | 1a, 1b, API key; uses 3b and 5 |
+| 4 | `4_generating_data_for_infographics.R` | Excel data for the infographics, and each infographic as an A4 page in `outputs/infographics/` (`png/` and `pdf/`; needs Excel on Windows) | 1a, 1b |
+| 5 | `5_generating_numbers_plus_narrative.R` | Report numbers plus a draft narrative per section (uses the LLM), with the charts placed under the text that cites them and an infographic page at the start of each section; the report opens with a green cover, table of contents, Foreword, Acknowledgements, an LLM executive summary and chapters 1-3 (lists at the top of the script) | 1a, 1b, API key; uses 3b and 4 |
 | 6 | `6_comparative_data_and_matrix_processing.R` | Processes the previous survey and builds comparison matrices | 1a, 1b, comparison data |
 | 7 | `7_comparative_analysis.R` | Comparative report sections (uses the LLM) | 6, API key |
 | 8 | `8_comparative_factsheet.R` | Comparative fact sheet (Word) | 6 |
 
-Steps 1a and 1b must always run first. Steps 2, 3, 3b and 5 are independent
-of each other; step 4 runs after 3b and 5 because it puts their charts and
+Steps 1a and 1b must always run first. Steps 2, 3, 3b and 4 are independent
+of each other; step 5 runs after 3b and 4 because it puts their charts and
 infographic pages into the report (it runs 3b itself if needed), as are 7 and 8 once 6 has run. To produce only some outputs, comment out
 the `source(...)` lines you don't need in the main script. Steps 6 to 8 run
 only when the previous survey's data is in `data_input/` (see
 `data_for_comparison`); without it the main script prints a message and skips
 them. Without an API key, set `use_llm = FALSE` in `survey_config.R` and
-steps 4 and 7 write placeholder text.
+steps 5 and 7 write placeholder text.
 
 Output file names start with `<ISO>-<survey_year>`. Most Word outputs also
 carry a timestamp, so earlier runs are kept; comparative report sections go to
-`surveys/<survey>/outputs/comparative/`. The infographic data
+`SURVEYS/<survey>/outputs/comparative/`. The infographic data
 (`data_fromR.xlsx`) is written to the survey's `outputs/` too, so the files in
 `templates/` are never changed by a run.
 
@@ -198,30 +201,47 @@ carry a timestamp, so earlier runs are kept; comparative report sections go to
   background): they go into the Word report as they are, stay sharp when
   printed, and can be ungrouped and edited in Word or PowerPoint.
   `temp/figure_list.csv` lists each figure's number, title and values.
-- **The AI cites the figures.** Step 4 gives the LLM the list of figures for
+- **The AI cites the figures.** Step 5 gives the LLM the list of figures for
   each part of the report (number, title, values) and asks it to refer to
   them as "Figure N". Each figure is placed under that text with the caption
   "Figure N. Title".
-- **Infographic pages (step 5).** After filling `data_fromR.xlsx`, step 5
+- **Infographic pages (step 4).** After filling `data_fromR.xlsx`, step 4
   asks Excel to print each sheet of the infographic workbook (Tobacco,
   Alcohol Use, Diet ...) to one A4 page with no margins
-  (`outputs/infographics/NN_<sheet>.png`; Excel's PDFs stay in
-  `temp/infographics_pdf/`). Step 4 then starts the
+  (`outputs/infographics/png/NN_<sheet>.png`, and Excel's vector PDFs in
+  `outputs/infographics/pdf/`). Step 5 then starts the
   matching report section with that page, as a separate full A4 page without
   page number. This needs Microsoft Excel on Windows; without it the report
   is made without infographic pages. To change an infographic's design, edit
   `templates/infographic charts.xlsx`. Which sheet goes with which section is
-  set in `infographic_sections` in step 5.
+  set in `infographic_sections` in step 4.
+
+### Highlights in the report: yellow and green
+
+- **Yellow = text that needs a person**: placeholders such as
+  `[insert country name]`, notes where the LLM writes about itself or
+  missing data, subsections without results. The console lists them at the end
+  of step 5.
+- **Green = a number not confirmed against the R results.** Step 5 checks
+  every number in the AI text (background, survey measures, findings, key
+  findings, executive summary) against the numbers R produced for that part of the
+  report: estimates and CIs (an estimate with its CI must match one result row),
+  p-values, age groups, definitions, survey year. Numbers it cannot find are
+  green. Background statistics (deaths, global figures) come from the
+  LLM's own knowledge, so they are always green: check them against the
+  cited source. Every number checked, with its sentence and result, is in
+  `outputs/<ISO>-<year>_report_number_check.csv`
+  (`scripts/functions/report_number_check.R`).
 
 ## Smoke test
 
-`STEPS_data_analysis/tests/smoke/run_smoke_test.R` runs `0_main script.R` on
+`tests/smoke/run_smoke_test.R` runs `0_main script.R` on
 the EXAMPLE survey in a fresh R process, with the LLM switched off, and checks
 that every step wrote its output. GitHub Actions runs it on every push. To run
 it yourself, open that file in RStudio and press Source, or in the R console:
 
 ```
-source("STEPS_data_analysis/tests/smoke/run_smoke_test.R")
+source("tests/smoke/run_smoke_test.R")
 ```
 
-See `STEPS_data_analysis/tests/smoke/README.md` for details.
+See `tests/smoke/README.md` for details.

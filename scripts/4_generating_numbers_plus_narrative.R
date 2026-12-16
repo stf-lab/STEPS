@@ -33,9 +33,10 @@ toc_levels = 2              # heading levels listed in the table of contents
 steps_green = "#339966"     # cover page colour (same green as the fact sheet)
 
 # Report title on the cover: report_title in survey_config.R, or
-# "<country> STEPS Survey <year>" when that is empty
+# "STEPS Survey" when that is empty. The country and the survey year are
+# printed under the title on their own lines, so the title need not repeat them.
 if (!exists("report_title") || !nzchar(report_title)) {
-  report_title = paste(country, "STEPS Survey", survey_year)
+  report_title = "STEPS Survey"
 }
 
 # Full-page infographics made by script 5 (outputs/infographics); none if
@@ -469,13 +470,12 @@ for(i in unique(reporting_matrix$section_title))
     }
 
     ## Or its table: "Table N. Title" above it (a Word caption with a live
-    ## number), a note on the numbers under it
+    ## number)
     if (!is.null(sub_table)) {
       sec_doc = sec_doc %>%
         add_caption("table", table_no, translated_table_label, tanslated_sub_header) %>%
         body_add_flextable(sub_table, align = "center") %>%
-        body_add_fpar(fpar(ftext(translated_table_note, fp_text(italic = TRUE, font.size = 8, color = "#555555")),
-                           fp_p = fp_par(padding.bottom = 12)))
+        body_add_par("", style = "JustifiedNormal")      # space under the table
     }
 
     ## Insert this subsection's figures after its text: chart + "Figure N. Title"
@@ -592,6 +592,19 @@ for (page_title in translated_front_matter) {
 
 # Executive summary, not numbered
 combined_report = add_unnumbered_heading(combined_report, translated_summary_header)
+# Headline figures (chart from script 3b, not numbered) above the text:
+# six tiles with the key risk factors, both sexes, men and women
+headline_csv = file.path(temp_dir, "headline_figures.csv")
+if (file.exists(headline_csv)) {
+  headline_info = read.csv(headline_csv, fileEncoding = "UTF-8")
+  headline_width = 6.27                                  # full text width (inches)
+  combined_report = combined_report %>%
+    body_add_fpar(fpar(external_img(file.path(output_dir, "charts", "emf", headline_info$emf_file[1]),
+                                    width = headline_width,
+                                    height = headline_width * headline_info$height_cm[1] / headline_info$width_cm[1]),
+                       fp_p = fp_par(text.align = "center", padding.top = 6, padding.bottom = 12))) %>%
+    fix_picture_sizes()
+}
 for (paragraph in strsplit(executive_summary, "\n\\s*\n")[[1]]) {
   if (nzchar(trimws(paragraph))) {
     combined_report = add_text_paragraph(combined_report, trimws(paragraph),

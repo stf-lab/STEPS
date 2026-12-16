@@ -2,7 +2,7 @@
 ## SMOKE TEST: run the whole pipeline on the EXAMPLE survey
 ############################################################
 #
-# Runs "0_main script.R" on surveys/EXAMPLE (scripts 1a to 8) in a fresh R
+# Runs "0_main script.R" on SURVEYS/EXAMPLE (scripts 1a to 8) in a fresh R
 # process, with the LLM switched off (placeholder text instead), and checks
 # that every step wrote its output. No API key or internet access needed.
 #
@@ -47,7 +47,7 @@ local({
   }
   survey_arg = grep("^--survey=", smoke_args, value = TRUE)
   survey = if (length(survey_arg) > 0) sub("^--survey=", "", survey_arg[1]) else "EXAMPLE"
-  output_dir = file.path(project_dir, "surveys", survey, "outputs")
+  output_dir = file.path(project_dir, "SURVEYS", survey, "outputs")
 
   # ---- Run the main script in a fresh R process --------------------------
   # Its settings come from the environment: which survey, and no LLM
@@ -59,7 +59,7 @@ local({
     }
   }, add = TRUE)
 
-  message("Smoke test: running '0_main script.R' on surveys/", survey, " (LLM off)")
+  message("Smoke test: running '0_main script.R' on SURVEYS/", survey, " (LLM off)")
   started = Sys.time() - 1
   rscript = file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")
   quote_type = if (.Platform$OS.type == "windows") "cmd" else "sh"
@@ -78,9 +78,9 @@ local({
     "3 fact sheet"                = "_Fact_Sheet_.*\\.docx$",
     "3b report charts (emf)"      = "^charts/emf/fig01_.*\\.emf$",
     "3b report charts (png)"      = "^charts/png/fig01_.*\\.png$",
-    "4 combined report"           = "_Combined_Narrative_Report_.*\\.docx$",
-    "5 infographic data"          = "^data_fromR\\.xlsx$",
-    "5 infographic charts"        = "-infographic charts\\.xlsx$",
+    "5 combined report"           = "_Combined_Narrative_Report_.*\\.docx$",
+    "4 infographic data"          = "^data_fromR\\.xlsx$",
+    "4 infographic charts"        = "-infographic charts\\.xlsx$",
     "7 comparative sections"      = "^comparative/.*\\.docx$",
     "8 comparative fact sheet"    = "[0-9]_Comparative_Factsheet_.*\\.docx$",
     "8 comparative sheet by sex"  = "_Sex_Comparative_Factsheet_.*\\.docx$"

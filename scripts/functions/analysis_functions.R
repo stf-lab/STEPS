@@ -1327,7 +1327,7 @@ slope_females_chdmi = risk_ref_data %>%
 ##########################################################
 ## LLM connection settings
 ##########################################################
-# The narrative report (script 4) and the comparative report (script 7) can
+# The narrative report (script 5) and the comparative report (script 7) can
 # draft text with an LLM. Choose the provider and model per survey in
 # survey_config.R with llm_provider and llm_model:
 #
@@ -1509,7 +1509,7 @@ llm_wrapper_connect = function(prompt_text, model = selected_model, max_tokens =
   }
 
   if (!llm_key_available) {
-    stop("No LLM API key found for llm_provider '", llm_provider, "'. Scripts 4 and 7 need one to ",
+    stop("No LLM API key found for llm_provider '", llm_provider, "'. Scripts 5 and 7 need one to ",
          "draft report text. Put your ", llm_provider, " key in the .Renviron file in the ",
          "project folder as LLM_API_KEY=your-key, save it and restart R. ",
          "Or set use_llm = FALSE in survey_config.R to write placeholder text instead.", call. = FALSE)
@@ -1612,10 +1612,6 @@ llm_translate = function(text) {
   )
 }
 
-# Note printed under each results table in the report
-table_note_text = paste("Percentages, unless the indicator is a mean or median.",
-                        "The 95% confidence interval is shown under each estimate.")
-
 #######
 # Function to generate translated section headers used in the report
 translated_header_fn = function(lang = language){
@@ -1628,7 +1624,6 @@ if(lang!='english')
   translated_ref_list <<- llm_translate("Reference List")
   translated_figure_label <<- llm_translate("Figure")
   translated_table_label <<- llm_translate("Table")
-  translated_table_note <<- llm_translate(table_note_text)
 } else{
   translated_background_header <<- "Background"
   translated_measures_header   <<- "Survey Measures"
@@ -1637,12 +1632,11 @@ if(lang!='english')
   translates_charts_headr <<- "Charts"
   translated_figure_label <<- "Figure"
   translated_table_label <<- "Table"
-  translated_table_note <<- table_note_text
 }
 }
 
 ########### Function to generate numbers for reporting for single/current survey round
-# These functions are used in script 4 to compute indicator estimates
+# These functions are used in script 5 to compute indicator estimates
 # and produce structured outputs used for narrative generation.
 
 # Supporting functions:
@@ -3176,8 +3170,9 @@ export_infographic_pages = function(workbook, data_file, sheets, output_dir, pdf
     '          if ($c.Column -gt $lastCol) { $lastCol = $c.Column }',
     '        } catch {}',
     '      }',
+    '      try { $ws.Visible = -1 } catch {}   # a hidden sheet cannot be printed',
     '      $ps = $ws.PageSetup',
-    '      $ps.PrintArea = $ws.Range($ws.Cells(1, 1), $ws.Cells($lastRow, $lastCol)).Address()',
+    '      try { $ps.PrintArea = $ws.Range($ws.Cells(1, 1), $ws.Cells($lastRow, $lastCol)).Address() } catch {}',
     '      # Page layout: each setting on its own, so one the printer refuses is skipped',
     '      try { $ps.PaperSize = 9 } catch {}   # A4',
     '      try { $ps.Orientation = 1 } catch {}  # portrait',
@@ -3190,7 +3185,21 @@ export_infographic_pages = function(workbook, data_file, sheets, output_dir, pdf
     '      try { $ps.Zoom = $false; $ps.FitToPagesWide = 1; $ps.FitToPagesTall = 1 } catch {}',
     '      try { $ps.CenterHorizontally = $true } catch {}',
     '      $pdf = Join-Path $OutDir (("{0:D2}_" -f $i) + ($name -replace "[^A-Za-z0-9]+", "_") + ".pdf")',
-    '      $ws.ExportAsFixedFormat(0, $pdf, 0, $true, $false)',
+    '      # Print to PDF; if Excel refuses, try again without the print area,',
+    '      # then from a copy of the sheet in a new workbook',
+    '      $err = ""',
+    '      try { $ws.ExportAsFixedFormat(0, $pdf, 0, $true, $false) } catch {',
+    '        $err = $_.Exception.Message',
+    '        try { $ps.PrintArea = ""; $ws.ExportAsFixedFormat(0, $pdf, 0, $true, $false); $err = "" } catch {',
+    '          $err = $err + " / without print area: " + $_.Exception.Message',
+    '          try {',
+    '            $ws.Copy(); $tmp = $xl.ActiveWorkbook',
+    '            try { $tmp.Worksheets.Item(1).ExportAsFixedFormat(0, $pdf, 0, $true, $false); $err = "" } finally { $tmp.Close($false) }',
+    '          } catch { $err = $err + " / from a copy: " + $_.Exception.Message }',
+    '        }',
+    '      }',
+    '      if ($err -ne "") { throw $err }',
+    '      if (-not (Test-Path $pdf)) { throw "Excel wrote no PDF" }',
     '      Write-Output ("OK|" + $name + "|" + $pdf)',
     '    } catch {',
     '      Write-Output ("FAILED|" + $name + "|" + ($_.Exception.Message -replace "[\\r\\n]+", " "))',
@@ -3217,13 +3226,27 @@ export_infographic_pages = function(workbook, data_file, sheets, output_dir, pdf
     message("Infographic pages skipped: Excel could not print them.\n", paste(out, collapse = "\n"))
     return(NULL)
   }
-  # One line per sheet, so a sheet that did not print is easy to spot
-  for (line in grep("^(OK|FAILED|MISSING)\\|", out, value = TRUE)) {
-    parts = strsplit(line, "|", fixed = TRUE)[[1]]
+  # One line per sheet, in workbook order, so a sheet that did not print is
+  # easy to spot (also when Excel gave no answer at all for it)
+  status_lines = grep("^(OK|FAILED|MISSING)\\|", out, value = TRUE)
+  status_sheet = vapply(strsplit(status_lines, "|", fixed = TRUE), `[`, "", 2)
+  message("Infographic sheets:")
+  for (sheet_name in sheets$sheet) {
+    k = match(sheet_name, status_sheet)
+    if (is.na(k)) {
+      message("  NO RESULT: ", sheet_name, " (Excel reported nothing for this sheet)")
+      next
+    }
+    parts = strsplit(status_lines[k], "|", fixed = TRUE)[[1]]
     message("  ", switch(parts[1],
                          OK = paste0("printed:   ", parts[2]),
                          FAILED = paste0("FAILED:    ", parts[2], " (", parts[3], ")"),
                          MISSING = paste0("NOT FOUND: sheet '", parts[2], "' is not in the infographic workbook")))
+  }
+  # Anything else Excel or PowerShell said (errors, warnings)
+  other = trimws(out[!grepl("^(OK|FAILED|MISSING)\\|", out) & trimws(out) != ""])
+  if (length(other) > 0 && length(done) < nrow(sheets)) {
+    message("Other messages from Excel/PowerShell:\n  ", paste(other, collapse = "\n  "))
   }
 
   parts = do.call(rbind, strsplit(done, "|", fixed = TRUE))
@@ -3274,10 +3297,12 @@ add_infographic_page = function(doc, png_file, first_in_document = FALSE) {
   doc = body_add_fpar(doc, fpar(external_img(png_file, width = 8.27, height = 11.69),
                                 fp_p = fp_par(padding = 0, line_spacing = 1)), pos = "after")
   empty_footer = block_list(fpar(""))
+  empty_header = block_list(fpar(""))
   body_end_block_section(doc, block_section(prop_section(
     page_size = page_size(orient = "portrait", width = 11906 / 1440, height = 16838 / 1440),  # A4
     page_margins = page_mar(bottom = 0, top = 0, right = 0, left = 0, header = 0, footer = 0, gutter = 0),
     type = "nextPage",
+    header_default = empty_header, header_even = empty_header, header_first = empty_header,
     footer_default = empty_footer, footer_even = empty_footer, footer_first = empty_footer)))
 }
 
@@ -3397,40 +3422,11 @@ fix_picture_sizes = function(doc) {
 }
 
 # ===========================================================
-# Report front matter (script 4): cover page, unnumbered headings,
+# Report front matter (script 5): cover page, unnumbered headings,
 # number check of the AI executive summary
 # ===========================================================
 
-# -----------------------------------------------------------
-# Function: add_cover_page
-# Cover page: a full A4 page in STEPS green with no white margins, made the
-# same way as the infographic pages (a green A4 picture behind the text in
-# a zero-margin Word section with no page number). The report title,
-# country and survey year are written on it in white, as Word text, so they
-# can still be edited in Word. Must be the first thing in the document.
-# -----------------------------------------------------------
-add_cover_page = function(doc, title, country, year, png_file, colour = "#339966") {
-  # Plain green A4 picture (same size as the infographic pages)
-  magick::image_write(magick::image_blank(1654, 2339, color = colour), png_file, format = "png")
-
-  white = function(size, bold = FALSE) fp_text_lite(color = "#FFFFFF", font.size = size, bold = bold)
-  # Title, about a third of the way down the page
-  doc = body_add_fpar(doc, fpar(ftext(title, white(36, bold = TRUE)),
-                                fp_p = fp_par(text.align = "center", padding.top = 250, padding.bottom = 40,
-                                              padding.left = 60, padding.right = 60)),
-                      pos = "after")
-  # Line height follows the font size (a long title wraps onto a second line)
-  spacing = xml2::xml_find_first(docx_current_block_xml(doc), ".//*[local-name()='spacing']")
-  if (!inherits(spacing, "xml_missing")) xml2::xml_set_attr(spacing, "w:lineRule", "auto")
-  doc %>%
-    # Country and survey year under it
-    body_add_fpar(fpar(ftext(country, white(22)),
-                       fp_p = fp_par(text.align = "center", padding.bottom = 10))) %>%
-    body_add_fpar(fpar(ftext(as.character(year), white(22)),
-                       fp_p = fp_par(text.align = "center"))) %>%
-    # The green picture behind the text, and the end of the cover's section
-    add_infographic_page(png_file, first_in_document = TRUE)
-}
+# (add_cover_page and the chapter opener pages: scripts/functions/report_design.R)
 
 # -----------------------------------------------------------
 # Function: add_unnumbered_heading
@@ -3478,7 +3474,7 @@ unmatched_numbers = function(text, source_text) {
 }
 
 # ===========================================================
-# Text that needs a person (script 4): highlighted in yellow
+# Text that needs a person (script 5): highlighted in yellow
 # ===========================================================
 # The LLM sometimes writes about itself or about missing data ("I can't
 # write the narrative because only the column headers were provided"), and
@@ -3517,13 +3513,24 @@ text_needs_attention = function(text) {
 # highlighted in yellow; highlight_all = TRUE highlights the whole paragraph
 # (used for notes the authors must act on). refs: the figure and table
 # numbers that exist, list(figure = ..., table = ...); mentions of them
-# become live references (see reference_chunks).
+# become live references (see reference_chunks). flag_numbers: numbers (as
+# written) that the number check did not find in the R results; they are
+# highlighted in green (see scripts/functions/report_number_check.R).
+# Yellow = text that needs a person; green = number not confirmed by R.
 # -----------------------------------------------------------
-add_text_paragraph = function(doc, text, style = "JustifiedNormal", highlight_all = FALSE, refs = NULL) {
+add_text_paragraph = function(doc, text, style = "JustifiedNormal", highlight_all = FALSE, refs = NULL,
+                              flag_numbers = character(0)) {
   plain = fp_text_lite()
   # (officer needs a colour with shading; both are swapped for a real
   # Word highlight below, keeping the style's own text colour)
   marked = fp_text_lite(color = "#000000", shading.color = "#FFFF00")
+  number_marked = fp_text_lite(color = "#000000", shading.color = "#00FF00")   # green: number not confirmed
+
+  # Text pieces: live Figure/Table references, and numbers not found by
+  # the number check in yellow
+  text_chunks = function(s) {
+    if (length(flag_numbers) > 0) number_chunks(s, plain, number_marked, refs, flag_numbers) else reference_chunks(s, plain, refs)
+  }
 
   # Split into sentences, then mark whole sentences or bracketed placeholders
   chunks = list()
@@ -3540,27 +3547,28 @@ add_text_paragraph = function(doc, text, style = "JustifiedNormal", highlight_al
     start = 1
     if (hits[1] > 0) {
       for (h in seq_along(hits)) {
-        if (hits[h] > start) chunks = c(chunks, reference_chunks(substr(sentence, start, hits[h] - 1), plain, refs))
+        if (hits[h] > start) chunks = c(chunks, text_chunks(substr(sentence, start, hits[h] - 1)))
         end = hits[h] + attr(hits, "match.length")[h] - 1
         chunks[[length(chunks) + 1]] = ftext(substr(sentence, hits[h], end), marked)
         start = end + 1
       }
     }
-    if (start <= nchar(sentence)) chunks = c(chunks, reference_chunks(substr(sentence, start, nchar(sentence)), plain, refs))
+    if (start <= nchar(sentence)) chunks = c(chunks, text_chunks(substr(sentence, start, nchar(sentence))))
   }
   if (length(chunks) == 0) chunks = list(ftext("", plain))
 
   doc = body_add_fpar(doc, do.call(fpar, chunks), style = style)
 
   # Tidy the paragraph's XML: keep only the style's paragraph settings
-  # (justification, spacing, bullets), and turn the yellow shading into
-  # Word's yellow highlight (removable with Word's highlighter button)
+  # (justification, spacing, bullets), and turn the yellow and green shading
+  # into Word's yellow and green highlight (removable with Word's highlighter button)
   ns = c(w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main")
   p = docx_current_block_xml(doc)
   xml2::xml_remove(xml2::xml_find_all(p, "./w:pPr/*[not(self::w:pStyle)]", ns))
   for (shd in xml2::xml_find_all(p, ".//w:rPr/w:shd", ns)) {
     xml2::xml_remove(xml2::xml_find_all(shd, "../w:color", ns))
-    xml2::xml_add_sibling(shd, "w:highlight", "w:val" = "yellow", .where = "before")
+    colour = if (toupper(xml2::xml_attr(shd, "fill")) == "00FF00") "green" else "yellow"
+    xml2::xml_add_sibling(shd, "w:highlight", "w:val" = colour, .where = "before")
     xml2::xml_remove(shd)
   }
   doc
@@ -3579,12 +3587,12 @@ table_has_values = function(tab) {
 }
 
 # ===========================================================
-# Results tables for the report (script 4)
+# Results tables for the report (script 5)
 # ===========================================================
 # A subsection without a chart gets a table of its indicators instead,
 # built here from the same numbers the LLM gets: total, by sex and by the
 # first row stratifier (age group), each estimate with its 95% CI under
-# it in small grey. Style: no vertical lines, thin rules, light green
+# it in small grey (percentages get "%", CI limits do not). Style: no vertical lines, thin rules, light green
 # header, numbers right-aligned.
 
 # -----------------------------------------------------------
@@ -3594,7 +3602,11 @@ table_has_values = function(tab) {
 # -----------------------------------------------------------
 results_table = function(tab, col_strat = col_strat_variable[1], row_strat = row_strat_variables[1],
                          row_strat_title = row_strat_variable_titles[1],
-                         header_tint = "#E3F1EA", rule_colour = "#339966") {
+                         header_tint = if (exists("report_tint")) report_tint else "#EAF4EE",
+                         rule_colour = if (exists("report_green")) report_green else "#339966",
+                         row_rule = if (exists("report_rule")) report_rule else "#D9D9D9",
+                         font = if (exists("report_font")) report_font else "Calibri",
+                         total_width = if (exists("report_text_width")) report_text_width else 6.27) {
   tab = as.data.frame(tab)
   est_col = grep("^estimate", names(tab), value = TRUE)[1]
   low_col = grep("^ci_low", names(tab), value = TRUE)[1]
@@ -3613,13 +3625,25 @@ results_table = function(tab, col_strat = col_strat_variable[1], row_strat = row
   col_order = unique(col_order)
   rows = unique(tab[, c("row_key", "arrange_num", "grp_tab_title", "row_label")])
 
-  # Cell text: estimate, and the CI on a second line
+  # Is each row a percentage? The matrix gives each indicator's type(s)
+  # ("categorical;categorical", "mean", "median"), one per subtitle in order;
+  # categorical = percentage
+  row_is_percent = sapply(seq_len(nrow(rows)), function(r) {
+    if (!exists("reporting_matrix") || !"type" %in% names(reporting_matrix)) return(TRUE)
+    type = reporting_matrix$type[match(rows$arrange_num[r], reporting_matrix$arrange_num)]
+    if (is.na(type)) return(TRUE)
+    types = trimws(strsplit(type, ";")[[1]])
+    k = match(rows$row_key[r], rows$row_key[rows$arrange_num == rows$arrange_num[r]])
+    tolower(types[min(k, length(types))]) == "categorical"
+  })
+
+  # Cell text: estimate ("%" for percentages), and the CI on a second line
   fmt = function(x) formatC(x, format = "f", digits = 1)
   est = matrix("", nrow(rows), length(col_order), dimnames = list(NULL, col_order))
   ci = est
   for (r in seq_len(nrow(tab))) {
     i = match(tab$row_key[r], rows$row_key); j = match(tab$category[r], col_order)
-    est[i, j] = fmt(tab[[est_col]][r])
+    est[i, j] = paste0(fmt(tab[[est_col]][r]), if (row_is_percent[i]) "%" else "")
     if (!is.na(tab[[low_col]][r]) && !is.na(tab[[high_col]][r])) {
       ci[i, j] = paste0(fmt(tab[[low_col]][r]), "–", fmt(tab[[high_col]][r]))
     }
@@ -3646,30 +3670,40 @@ results_table = function(tab, col_strat = col_strat_variable[1], row_strat = row
   keys = c("Indicator", paste0("c", seq_along(col_order)))
   names(df) = keys
 
+  # Title of the column stratifier: the variable name without a prefix
+  # such as "Demog_" ("Demog_sex" -> "Sex")
+  col_strat_title = tools::toTitleCase(gsub("_", " ", sub("^.*_", "", col_strat)))
+
   # Two header rows: group (Sex, Age group) over the categories; the
   # Indicator and Total columns span both rows
   col_group = c(" ", ifelse(col_order == "Total", "Total",
                      ifelse(col_order %in% tab$category[tab$stratifier == col_strat],
-                            tools::toTitleCase(col_strat), row_strat_title)))
-  grey = fp_text_default(color = "#6B7785", font.size = 7)
+                            col_strat_title, row_strat_title)))
+  grey = fp_text_default(color = "#777777", font.size = 7.5, font.family = font)
   ft = flextable(df) %>%
     set_header_labels(values = setNames(as.list(c("", col_order)), keys)) %>%
     add_header_row(values = col_group, top = TRUE) %>%
     merge_h(part = "header", i = 1) %>%
     merge_v(part = "header", j = 1:2) %>%
     border_remove() %>%
-    fontsize(size = 8.5, part = "all") %>%
+    font(fontname = font, part = "all") %>%
+    fontsize(size = 9, part = "all") %>%
+    color(color = "#333333", part = "all") %>%
     bold(part = "header") %>%
+    color(i = 1, color = "#1F6B45", part = "header") %>%
     bg(bg = header_tint, part = "header") %>%
-    hline_top(border = officer::fp_border(color = rule_colour, width = 1), part = "header") %>%
+    # thin horizontal rules only: green under the header, light grey
+    # between rows, dark under the last row
+    hline(i = 1, j = min(3, ncol(df)):ncol(df), border = officer::fp_border(color = row_rule, width = 0.5), part = "header") %>%
     hline_bottom(border = officer::fp_border(color = rule_colour, width = 0.75), part = "header") %>%
-    hline_bottom(border = officer::fp_border(color = rule_colour, width = 1), part = "body") %>%
+    hline(border = officer::fp_border(color = row_rule, width = 0.5), part = "body") %>%
+    hline_bottom(border = officer::fp_border(color = "#333333", width = 0.75), part = "body") %>%
     align(j = 2:ncol(df), align = "right", part = "all") %>%
     align(i = 1, align = "center", part = "header") %>%
     valign(valign = "bottom", part = "header") %>%
     align(j = 1, align = "left", part = "all") %>%
     valign(valign = "top", part = "body") %>%
-    padding(padding.top = 2, padding.bottom = 2, part = "all")
+    padding(padding.top = 3, padding.bottom = 3, padding.left = 4, padding.right = 4, part = "all")
 
   # Estimate with the CI under it, in small grey
   for (k in seq_along(col_order)) {
@@ -3679,15 +3713,15 @@ results_table = function(tab, col_strat = col_strat_variable[1], row_strat = row
                                       as_chunk(ifelse(nzchar(ci_k), paste0("\n", ci_k), ""), props = grey)))
   }
   if (any(is_group)) ft = bold(ft, i = which(is_group), j = 1, part = "body")
-  # Fixed widths over the A4 text width (6.27 inches): wide label column
-  label_width = 1.7
+  # Fixed widths over the text width: wide label column
+  label_width = 1.8
   ft %>% set_table_properties(layout = "fixed") %>%
     flextable::width(j = 1, width = label_width) %>%
-    flextable::width(j = 2:ncol(df), width = (6.27 - label_width) / length(col_order))
+    flextable::width(j = 2:ncol(df), width = (total_width - label_width) / length(col_order))
 }
 
 # ===========================================================
-# Live figure and table numbers (script 4)
+# Live figure and table numbers (script 5)
 # ===========================================================
 # Captions are Word captions ("caption" style) whose number is a SEQ field
 # (SEQ Figure / SEQ Table) inside a bookmark; mentions such as "Figure 3"
@@ -3725,13 +3759,15 @@ registerS3method("to_wml", "steps_field", function(x, add_ns = FALSE, ...) {
 
 # -----------------------------------------------------------
 # Function: add_caption_style
-# Adds Word's "caption" style (centred, 10 pt) to a document, so captions
-# made in Word with Insert Caption look the same and continue the numbering
+# Adds Word's "caption" style (left, 9 pt bold, as in the report design) to
+# a document, so captions made in Word with Insert Caption look the same
+# and continue the numbering
 # -----------------------------------------------------------
 add_caption_style = function(doc) {
   docx_set_paragraph_style(doc, style_id = "Caption", style_name = "caption", base_on = "Normal",
-                           fp_p = fp_par(text.align = "center", padding.top = 4, padding.bottom = 10),
-                           fp_t = fp_text_lite(font.size = 10))
+                           fp_p = fp_par(text.align = "left", padding.top = 10, padding.bottom = 4,
+                                         keep_with_next = TRUE),
+                           fp_t = fp_text_lite(font.size = 9, bold = TRUE, color = "#333333"))
 }
 
 # -----------------------------------------------------------
@@ -3740,13 +3776,14 @@ add_caption_style = function(doc) {
 # number bold, number a SEQ field inside the bookmark that text refers to
 # -----------------------------------------------------------
 add_caption = function(doc, kind, n, label, title) {
-  bold = fp_text_lite(bold = TRUE)
+  # "Figure 3" in STEPS green, the title in the caption style (bold, dark)
+  bold = fp_text_lite(bold = TRUE, color = if (exists("report_green")) report_green else "#339966")
   seq_name = if (kind == "table") "Table" else "Figure"
   doc = body_add_fpar(doc, fpar(
     ftext(paste0(label, " "), bold),
     field_run(paste0("SEQ ", seq_name, " \\* ARABIC"), n, prop = bold,
               bookmark = ref_bookmark(kind, n), bookmark_id = (if (kind == "table") 20000 else 10000) + n),
-    ftext(". ", bold),
+    ftext("  ", bold),
     ftext(title)), style = "caption")
   # A table's caption stays on the same page as the table under it
   if (kind == "table") {

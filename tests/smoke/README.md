@@ -1,8 +1,8 @@
 # Smoke test
 
-Runs `scripts/0_main script.R` on the EXAMPLE survey (`surveys/EXAMPLE`) and
+Runs `scripts/0_main script.R` on the EXAMPLE survey (`SURVEYS/EXAMPLE`) and
 checks that every step, 1a to 8, finishes and writes its output. The LLM is
-switched off for the run, so scripts 4 and 7 write placeholder text and no API
+switched off for the run, so scripts 5 and 7 write placeholder text and no API
 key or internet access is needed. GitHub Actions runs it on every push
 (`.github/workflows/smoke-test.yml`).
 
@@ -20,7 +20,7 @@ Rscript STEPS_data_analysis/tests/smoke/run_smoke_test.R
 ```
 
 The main script runs in a fresh R process, so your own R session and its
-variables are left alone. Outputs go to `surveys/EXAMPLE/outputs/`, which git
+variables are left alone. Outputs go to `SURVEYS/EXAMPLE/outputs/`, which git
 ignores.
 
 To check one of your own surveys the same way (one that keeps the default

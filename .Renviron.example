@@ -1,4 +1,4 @@
-# API key for the LLM that drafts report text (scripts 4 and 7).
+# API key for the LLM that drafts report text (scripts 5 and 7).
 # The main script copies this file to .Renviron (ignored by git) on its first run.
 # In .Renviron, paste the key of the llm_provider set in your survey's
 # survey_config.R after LLM_API_KEY=, save, and restart R. Never put a real key here.

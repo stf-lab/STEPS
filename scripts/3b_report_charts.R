@@ -13,6 +13,9 @@
 #     (hypertension, diabetes, cholesterol): one care cascade with 95% CI
 # Plus one overview chart (not numbered, not in the report):
 #   overview_selected_risk_factors.emf, both sexes, one bar per risk factor
+# and the headline figures (not numbered), at the top of the executive summary:
+#   headline_figures.emf, six tiles with a big number, a small doughnut and
+#   the values for men and women, for the key risk factors (both sexes)
 #
 # Output, in the survey's outputs/figures folder (the list in temp/):
 #   figNN_<indicator>.emf   the chart as EMF (vector, transparent background):
@@ -20,14 +23,14 @@
 #                           report, and can be ungrouped and edited in Word or
 #                           PowerPoint
 #   figure_list.csv         number, title and key values of every figure;
-#                           script 4 gives this list to the LLM so the text
+#                           script 5 gives this list to the LLM so the text
 #                           can cite "Figure N", and places each figure next
 #                           to its text
 #
-# Script 4 runs this script itself if it has not been run yet.
+# Script 5 runs this script itself if it has not been run yet.
 
 # -----------------------------------------------------------
-# Report numbers (also used by script 4 for the narrative)
+# Report numbers (also used by script 5 for the narrative)
 # -----------------------------------------------------------
 
 # Combine column and row stratification variables for narrative interpretation
@@ -70,7 +73,7 @@ dir.create(charts_png_dir, showWarnings = FALSE, recursive = TRUE)
 
 # Remove charts from an earlier run, so numbering always starts clean
 unlink(list.files(c(charts_emf_dir, charts_png_dir),
-                  pattern = "^(fig[0-9]+|overview)_.*\\.(emf|png)$", full.names = TRUE))
+                  pattern = "^(fig[0-9]+_.*|overview_.*|headline_figures)\\.(emf|png)$", full.names = TRUE))
 
 chart_width_cm = 16      # fits the report page width (A4, 2.54 cm margins)
 
@@ -87,7 +90,12 @@ colour_muted  = "#6b7785"
 # dark above it; FALSE = one grey line
 ci_white_inside_bars = TRUE
 category_colours = c("#24496b", "#3480a8", "#2a9d8f", "#5cbf95", "#e3b04b", "#d9705a", "#9b7bb5", "#8c96a3")
-cascade_colours  = c("#24496b", "#3480a8", "#2a9d8f", "#5cbf95")
+cascade_colours  = c("#6a9bd1", "#4fa9c9", "#3fb59f", "#8fd3a8")   # light enough for dark values on top
+
+# Values inside bars: TRUE = dark value with a thin white outline (better
+# contrast); FALSE = plain dark value
+value_halo = FALSE
+value_halo_width = 0.12   # outline width in mm (0.085 mm = 1 pixel in the 300 dpi PNG)
 
 # Panel titles: the column stratifier (sex) and the row stratifiers
 col_strat_title = ifelse(col_strat_variable[1] == "sex", "Sex",
@@ -98,14 +106,27 @@ strat_titles = setNames(c(col_strat_title, row_strat_variable_titles),
 # Transparent background, so the charts sit on any page colour
 transparent = element_rect(fill = NA, colour = NA)
 
+# Chart font: the report font (Noto Sans, or Calibri if it is not
+# installed; see scripts/functions/report_design.R)
+if (!exists("report_font")) source("scripts/functions/report_design.R", local = TRUE)
+chart_font = report_font
+# The Windows PNG device needs the font registered by name
+if (.Platform$OS.type == "windows" && !chart_font %in% names(grDevices::windowsFonts())) {
+  do.call(grDevices::windowsFonts, setNames(list(grDevices::windowsFont(chart_font)), chart_font))
+}
+# Text and labels drawn in the charts (values, CIs) use it too
+update_geom_defaults("text", list(family = chart_font))
+update_geom_defaults("label", list(family = chart_font))
+
 chart_theme = theme_void(base_size = 9) +
-  theme(text = element_text(colour = colour_text),
+  theme(text = element_text(colour = colour_text, family = chart_font),
         plot.background = transparent, panel.background = transparent,
         plot.margin = margin(4, 4, 4, 4))
 
 # Save a chart as EMF (vector) with a transparent background
 # Save one chart as EMF and PNG, both with a transparent background
 save_chart = function(file_stub, p, height_cm) {
+  p = p + theme(text = element_text(family = chart_font))   # every chart in the report font
   ggsave(file.path(charts_emf_dir, paste0(file_stub, ".emf")), p, device = devEMF::emf,
          width = chart_width_cm, height = height_cm, units = "cm", bg = "transparent")
   ggsave(file.path(charts_png_dir, paste0(file_stub, ".png")), p, device = "png",
@@ -282,18 +303,53 @@ ci_lines = function(dat, x, half_w) {
        scale_colour_identity())
 }
 
-# Bar values in large bold: inside the top of the bar (white, on a box in
+# Bar values in large bold: inside the top of the bar (on a box in
 # the bar's colour that hides the CI line there) when the bar is tall enough,
 # otherwise above the upper end of the CI line. y_range = top of the axis;
 # min_share = share of it a bar needs to hold its value inside.
-bar_values = function(dat, labels, y_range, min_share) {
+bar_values = function(dat, labels, y_range, min_share, panel_height_mm) {
   dat$value_label = labels
-  dat$inside = !is.na(dat$estimate) & dat$estimate >= min_share * y_range
+  # Inside the bar the value goes just under the top of the bar, or under
+  # the lower end of the CI line when that is lower, so the whole CI line
+  # (both end marks) stays visible
+  # (a small gap under it, as Word may draw the text a little larger)
+  dat$inside_y = pmin(dat$estimate, dat$ci_low, na.rm = TRUE) - 0.025 * y_range
+  dat$inside = !is.na(dat$estimate) & dat$inside_y >= min_share * y_range
   dat$above_y = pmax(dat$ci_high, dat$estimate, na.rm = TRUE)
+  # Dark text inside the bar, white only on dark bars (such as navy) where
+  # dark text would not read
+  rgb = grDevices::col2rgb(dat$bar_colour) / 255
+  dat$dark_bar = (0.299 * rgb[1, ] + 0.587 * rgb[2, ] + 0.114 * rgb[3, ]) < 0.35
+  inside_label = function(rows, text_colour)
+    geom_label(data = dat[rows, ], aes(y = inside_y, label = value_label, fill = bar_colour),
+               vjust = 1.15, size = 3.8, fontface = "bold", colour = text_colour, label.size = 0,
+               label.padding = unit(0.1, "lines"), label.r = unit(0.05, "lines"))
+  # Optional thin white outline around dark values inside the bars: the
+  # value drawn in white, shifted a little in 24 directions, under the dark
+  # value (plain text, so it looks the same in EMF and PNG)
+  halo = list()
+  rows = dat$inside & !dat$dark_bar
+  if (value_halo && any(rows)) {
+    box = dat[rows, ]
+    halo = list(geom_label(data = box, aes(y = inside_y, label = value_label, fill = bar_colour),
+                           vjust = 1.15, size = 3.8, fontface = "bold", colour = NA, label.size = 0,
+                           label.padding = unit(0.1, "lines"), label.r = unit(0.05, "lines")))
+    # Outline width from mm to plot units: about 150 mm across for all bars,
+    # panel_height_mm from the bottom to the top of the bars
+    dx = value_halo_width / (150 / (nrow(dat) + 0.6))
+    dy = value_halo_width / panel_height_mm * y_range
+    for (a in seq(0, 2 * pi, length.out = 25)[-25]) {
+      halo[[length(halo) + 1]] = geom_text(data = box, aes(y = inside_y, label = value_label),
+        vjust = 1.4, size = 3.8, fontface = "bold", colour = "white",
+        position = position_nudge(x = dx * cos(a), y = dy * sin(a)))
+    }
+    halo[[length(halo) + 1]] = geom_text(data = box, aes(y = inside_y, label = value_label),
+      vjust = 1.4, size = 3.8, fontface = "bold", colour = colour_text)
+  }
   list(
-    geom_label(data = dat[dat$inside, ], aes(y = estimate, label = value_label, fill = bar_colour),
-               vjust = 1.15, size = 3.8, fontface = "bold", colour = "white", label.size = 0,
-               label.padding = unit(0.1, "lines"), label.r = unit(0.05, "lines")),
+    if (value_halo) NULL else inside_label(rows, colour_text),
+    halo,
+    inside_label(dat$inside & dat$dark_bar, "white"),
     geom_text(data = dat[!dat$inside, ], aes(y = above_y, label = value_label),
               vjust = -0.45, size = 3.8, fontface = "bold", colour = colour_text))
 }
@@ -312,7 +368,7 @@ make_group_bars = function(dat, is_percent, show_axis_title = TRUE) {
     geom_blank() +
     geom_polygon(data = shapes, aes(x = x, y = y, group = bar, fill = bar_colour)) +
     ci_lines(dat, dat$pos, 0.075) +
-    bar_values(dat, pct(dat$estimate, unit), y_top * 1.25, min_share = 0.24) +
+    bar_values(dat, pct(dat$estimate, unit), y_top * 1.25, min_share = 0.24, panel_height_mm = 30) +
     facet_grid(. ~ panel, scales = "free_x", space = "free_x", switch = "x") +
     scale_fill_identity() +
     scale_y_continuous(limits = c(0, y_top * 1.25), expand = expansion(mult = c(0, 0))) +
@@ -388,7 +444,7 @@ make_cascade = function(dat, condition) {
     geom_blank() +
     geom_polygon(data = shapes, aes(x = x, y = y, group = bar, fill = bar_colour)) +
     ci_lines(dat, seq_len(nrow(dat)), 0.06) +
-    bar_values(dat, ifelse(dat$estimate == 100, "100%", pct(dat$estimate)), 115, min_share = 0.14) +
+    bar_values(dat, ifelse(dat$estimate == 100, "100%", pct(dat$estimate)), 115, min_share = 0.14, panel_height_mm = 50) +
     scale_fill_identity() +
     scale_y_continuous(limits = c(0, 115), breaks = c(0, 25, 50, 75, 100),
                        labels = function(x) paste0(x, "%"), expand = expansion(mult = c(0, 0))) +
@@ -505,7 +561,7 @@ make_cascade_funnel = function(dat, condition) {
     geom_polygon(data = bars, aes(x = x, y = y, group = id, fill = fill)) +
     geom_text(data = text_dat, aes(x = -53, y = y, label = label), hjust = 1, size = 3.1, colour = colour_text) +
     geom_text(data = text_dat[text_dat$inside, ], aes(x = 0, y = y, label = value),
-              size = 3.4, fontface = "bold", colour = "white") +
+              size = 3.4, fontface = "bold", colour = colour_text) +
     geom_text(data = text_dat[!text_dat$inside, ], aes(x = 0, y = y + bar_h / 2 + 0.02, label = value),
               vjust = 0, size = 3.4, fontface = "bold", colour = colour_text) +
     geom_text(data = text_dat, aes(x = 53, y = y, label = ci), hjust = 0, size = 2.7, colour = colour_muted) +
@@ -539,6 +595,125 @@ make_overview = function(dat) {
           plot.caption = element_text(colour = colour_muted, size = 7.5, hjust = 0))
 }
 
+# -----------------------------------------------------------
+# Headline figures for the executive summary (not numbered)
+# -----------------------------------------------------------
+
+# Which indicators get a tile, in this order: the first match of each line
+# (pattern on the fact sheet label, label printed on the tile). The first
+# six found are shown; if fewer than six are found, other fact sheet
+# percentages fill the free tiles.
+headline_choices = data.frame(
+  pattern = c("^currently smoke tobacco$|^current tobacco use|^currently use tobacco",
+              "^hypertension|raised blood pressure",
+              "^diabetes|raised blood glucose",
+              "less than 5 servings|fruit and/or vegetables",
+              "^overweight|^obese",
+              "insufficient physical activity",
+              "heavy episodic drinking|^currently drink"),
+  label = c("currently smoke tobacco",
+            "have raised blood pressure",
+            "have raised blood glucose",
+            "eat less than 5 fruit/veg servings a day",
+            "are overweight or obese",   # "are obese" when only obesity is in the fact sheet
+            "are insufficiently physically active",
+            NA),         # "drink heavily on occasion" or "currently drink"
+  stringsAsFactors = FALSE)
+headline_colours = c("#2a9d8f", "#3478b5", "#8a6bb0", "#c0912a", "#d9705a", "#24496b")
+
+# One candidate tile from the numbers of one indicator category (after
+# add_panels): both sexes, men and women
+headline_row = function(label, dat) {
+  men_women = c("Men", "Male", "Males", "Women", "Female", "Females")
+  is_sex = dat$stratifier == col_strat_variable[1]
+  value_of = function(cats) {
+    v = dat$estimate[is_sex & as.character(dat$category) %in% cats]
+    if (length(v) == 0) NA else v[1]
+  }
+  total = dat[dat$stratifier == "Total", ]
+  if (nrow(total) == 0 || is.na(total$estimate[1])) return(NULL)
+  data.frame(label = label, estimate = total$estimate[1], ci_low = total$ci_low[1], ci_high = total$ci_high[1],
+             men = value_of(men_women[1:3]), women = value_of(men_women[4:6]), stringsAsFactors = FALSE)
+}
+
+# Pick the tiles: the indicators in headline_choices first, then others
+pick_headlines = function(cands, n = 6) {
+  if (is.null(cands) || nrow(cands) == 0) return(NULL)
+  cands = cands[!duplicated(cands$label), ]
+  picked = NULL
+  for (k in seq_len(nrow(headline_choices))) {
+    hit = which(grepl(headline_choices$pattern[k], cands$label, ignore.case = TRUE))
+    hit = setdiff(hit, picked$row)
+    if (length(hit) == 0) next
+    # Overweight (BMI >= 25, includes obesity) before obese; heavy drinking before current drinking
+    hit = hit[order(!grepl("^overweight|heavy episodic", cands$label[hit], ignore.case = TRUE))]
+    tile_label = headline_choices$label[k]
+    if (k == 5) tile_label = ifelse(grepl("^overweight", cands$label[hit[1]], ignore.case = TRUE),
+                                    "are overweight or obese", "are obese")
+    if (k == 7) tile_label = ifelse(grepl("heavy episodic", cands$label[hit[1]], ignore.case = TRUE),
+                                    "engage in heavy episodic drinking", "currently drink alcohol")
+    picked = rbind(picked, data.frame(row = hit[1], tile_label = tile_label))
+  }
+  # Fill free tiles with other fact sheet percentages, in report order
+  for (r in setdiff(seq_len(nrow(cands)), picked$row)) {
+    picked = rbind(picked, data.frame(row = r, tile_label = tolower(cands$label[r])))
+  }
+  picked = head(picked, n)
+  out = cands[picked$row, ]
+  out$tile_label = picked$tile_label
+  out
+}
+
+# Tiles in rows of three, each: coloured line on top, big value with a small
+# doughnut beside it, label in bold, values for men and women in grey.
+# Drawn in centimetres (1 data unit = 1 cm), so text and rings keep their size.
+make_headline = function(dat) {
+  n = nrow(dat)
+  n_col = 3
+  n_row = ceiling(n / n_col)
+  gap = 0.6
+  tile_w = (chart_width_cm - gap * (n_col - 1)) / n_col
+  row_h = 3.6
+  height = n_row * row_h
+  dat$col = (seq_len(n) - 1) %% n_col
+  dat$row = (seq_len(n) - 1) %/% n_col
+  dat$x0 = dat$col * (tile_w + gap)
+  dat$top = height - dat$row * row_h - 0.1
+  dat$colour = rep(headline_colours, length.out = n)
+  dat$label_wrapped = stringr::str_wrap(dat$tile_label, 32)
+  dat$label_lines = lengths(strsplit(dat$label_wrapped, "\n"))
+  dat$sub = ifelse(!is.na(dat$men) & !is.na(dat$women),
+                   paste0("Men ", pct(dat$men), " \u00b7 Women ", pct(dat$women)),
+                   ci_text(dat$ci_low, dat$ci_high))
+  # Small doughnut at the right end of the value line
+  ring_r = 0.62
+  ring_x = dat$x0 + tile_w - ring_r - 0.05
+  ring_y = dat$top - 0.95
+  rings = do.call(rbind, lapply(seq_len(n), function(i) {
+    tr = ring_track(r_in = 0.7, r_out = 1)
+    tr$id = paste0("t", i, "_", tr$half); tr$fill = colour_track
+    a = ring_arc(dat$estimate[i] / 100, r_in = 0.7, r_out = 1)
+    if (!is.null(a)) { a$id = paste0("a", i); a$fill = dat$colour[i]; a$half = NA }
+    r = rbind(tr, a)
+    r$x = ring_x[i] + r$x * ring_r; r$y = ring_y[i] + r$y * ring_r
+    r
+  }))
+  rules = data.frame(xmin = dat$x0, xmax = dat$x0 + tile_w, ymin = dat$top - 0.07, ymax = dat$top, fill = dat$colour)
+  ggplot() +
+    geom_rect(data = rules, aes(xmin = xmin, xmax = xmax, ymin = ymin, ymax = ymax, fill = fill)) +
+    geom_polygon(data = rings[grepl("^t", rings$id), ], aes(x = x, y = y, group = id, fill = fill)) +
+    geom_polygon(data = rings[grepl("^a", rings$id), ], aes(x = x, y = y, group = id, fill = fill)) +
+    geom_text(data = dat, aes(x = x0, y = top - 0.95, label = pct(estimate), colour = colour),
+              hjust = 0, vjust = 0.5, size = 8.2, fontface = "bold") +
+    geom_text(data = dat, aes(x = x0, y = top - 1.75, label = label_wrapped),
+              hjust = 0, vjust = 1, size = 3.1, fontface = "bold", lineheight = 0.95, colour = colour_text) +
+    geom_text(data = dat, aes(x = x0, y = top - 1.85 - 0.42 * label_lines, label = sub),
+              hjust = 0, vjust = 1, size = 2.7, colour = colour_muted) +
+    scale_fill_identity() + scale_colour_identity() +
+    coord_fixed(xlim = c(0, chart_width_cm), ylim = c(0, height), expand = FALSE) +
+    chart_theme + theme(plot.margin = margin(0, 0, 0, 0))
+}
+
 # Add panel names and colours to the numbers of one indicator category
 add_panels = function(dat) {
   has_sex_panel = col_strat_variable[1] %in% dat$stratifier
@@ -561,6 +736,7 @@ add_panels = function(dat) {
 fig_rows = list()
 fig_no = 0
 overview_rows = list()
+headline_rows = list()   # candidates for the headline figures
 
 save_figure = function(p, height_cm, title, subtitle, sec, sub, shows, key_values) {
   fig_no <<- fig_no + 1
@@ -673,6 +849,9 @@ for (sec in unique(reporting_matrix$section_title)) {
           v = all_cats %>% dplyr::filter(ind_subtitle == fs_subtitle[j])
           overview_rows[[length(overview_rows) + 1]] = data.frame(
             label = first_upper(short_label(clean_fig_title(fs_lines[j])$title)), estimate = v$estimate[1])
+          headline_rows[[length(headline_rows) + 1]] = headline_row(
+            first_upper(short_label(clean_fig_title(fs_lines[j])$title)),
+            add_panels(indicator_values(ind_results, fs_subtitle[j])))
         }
         next
       }
@@ -706,6 +885,7 @@ for (sec in unique(reporting_matrix$section_title)) {
           overview_rows[[length(overview_rows) + 1]] = data.frame(
             label = first_upper(short_label(titles$title)),
             estimate = (dat %>% dplyr::filter(stratifier == "Total"))$estimate[1])
+          headline_rows[[length(headline_rows) + 1]] = headline_row(first_upper(short_label(titles$title)), dat)
         }
       }
     }
@@ -723,7 +903,7 @@ if (is.null(report_figures)) {
                               subtitle = character(0), shows = character(0),
                               key_values = character(0), emf_file = character(0), width_cm = numeric(0), height_cm = numeric(0))
 }
-# The figure list is a working file for script 4, so it goes to temp/
+# The figure list is a working file for script 5, so it goes to temp/
 write.csv(report_figures, file.path(temp_dir, "figure_list.csv"), row.names = FALSE,
           fileEncoding = "UTF-8")
 
@@ -732,6 +912,18 @@ if (!is.null(overview) && nrow(overview) > 0) {
   overview = overview[!is.na(overview$estimate), ]
   overview_height = 2.2 + 0.9 * nrow(overview)
   save_chart("overview_selected_risk_factors", make_overview(overview), overview_height)
+}
+
+# Headline figures for the executive summary (script 5 puts the chart at the
+# top of the summary; its values and size are in temp/headline_figures.csv)
+headlines = pick_headlines(do.call(rbind, headline_rows))
+unlink(file.path(temp_dir, "headline_figures.csv"))
+if (!is.null(headlines) && nrow(headlines) > 0) {
+  headline_height = ceiling(nrow(headlines) / 3) * 3.6
+  save_chart("headline_figures", make_headline(headlines), headline_height)
+  write.csv(data.frame(headlines[, c("tile_label", "estimate", "ci_low", "ci_high", "men", "women")],
+                       emf_file = "headline_figures.emf", width_cm = chart_width_cm, height_cm = headline_height),
+            file.path(temp_dir, "headline_figures.csv"), row.names = FALSE, fileEncoding = "UTF-8")
 }
 
 message(nrow(report_figures), " charts saved in ", normalizePath(charts_dir), " (emf/ and png/)")
